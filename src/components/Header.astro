@@ -3,6 +3,14 @@ import { ENGLISH, translate } from '../lib/i18n.js';
 
 const { currentPage = '' } = Astro.props;
 const t = (key) => translate(ENGLISH, key);
+
+const navigation = [
+  { page: 'home', href: '/', label: 'navHome' },
+  { page: 'guide', href: '/guide/', label: 'navGuide' },
+  { page: 'concerts', href: '/concerts/', label: 'navConcerts' },
+  { page: 'venues', href: '/venues/', label: 'navVenues', alsoActive: 'venue' },
+  { page: 'viewer', href: '/viewer/hkc/center-stage/', label: 'navExplore' },
+];
 ---
 
 <header class="topbar">
@@ -11,15 +19,34 @@ const t = (key) => translate(ENGLISH, key);
     <span class="brand-word" data-i18n="shortBrand">{t('shortBrand')}</span>
   </a>
 
-  <nav aria-label={t('navLabel')} data-i18n-aria-label="navLabel">
-    <a class:list={{ active: currentPage === 'home' }} href="/" data-i18n="navHome">{t('navHome')}</a>
-    <a class:list={{ active: currentPage === 'guide' }} href="/guide/" data-i18n="navGuide">{t('navGuide')}</a>
-    <a class:list={{ active: currentPage === 'concerts' }} href="/concerts/" data-i18n="navConcerts">{t('navConcerts')}</a>
-    <a class:list={{ active: currentPage === 'venues' || currentPage === 'venue' }} href="/venues/" data-i18n="navVenues">{t('navVenues')}</a>
-    <a class:list={{ active: currentPage === 'viewer' }} href="/viewer/hkc/center-stage/" data-i18n="navExplore">{t('navExplore')}</a>
+  <nav class="desktop-navigation" aria-label={t('navLabel')} data-i18n-aria-label="navLabel">
+    {navigation.map((item) => {
+      const active = currentPage === item.page || currentPage === item.alsoActive;
+      return (
+        <a class:list={{ active }} href={item.href} data-i18n={item.label} aria-current={active ? 'page' : undefined}>
+          {t(item.label)}
+        </a>
+      );
+    })}
   </nav>
 
   <div class="top-actions">
+    <details class="mobile-navigation">
+      <summary aria-label={t('navMenu')} data-i18n-aria-label="navMenu">
+        <span data-i18n="navMenu">{t('navMenu')}</span>
+        <i aria-hidden="true"><span></span></i>
+      </summary>
+      <nav aria-label={t('navLabel')} data-i18n-aria-label="navLabel">
+        {navigation.map((item) => {
+          const active = currentPage === item.page || currentPage === item.alsoActive;
+          return (
+            <a class:list={{ active }} href={item.href} data-i18n={item.label} aria-current={active ? 'page' : undefined}>
+              {t(item.label)}
+            </a>
+          );
+        })}
+      </nav>
+    </details>
     <div class="language-switcher" role="group" aria-label={t('language')} data-i18n-aria-label="language">
       <button type="button" data-locale="zh-HK" aria-label={t('traditionalChinese')} data-i18n-aria-label="traditionalChinese">繁</button>
       <button type="button" data-locale="en" aria-label={t('english')} data-i18n-aria-label="english">EN</button>

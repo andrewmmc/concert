@@ -32,11 +32,28 @@
   html.viewer-open, body.viewer-open { height: 100%; min-height: 0; overflow: hidden; background: var(--paper); }
   html.viewer-open .portal { height: 100%; min-height: 0; overflow: hidden; }
   button, input, select { font: inherit; }
-  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
     outline: 3px solid rgba(27, 77, 255, .28);
     outline-offset: 3px;
   }
   .portal { min-height: 100vh; background: var(--paper); overflow: hidden; }
+
+  .skip-link {
+    position: fixed;
+    z-index: 100;
+    top: 12px;
+    left: 12px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: #fff;
+    font-family: var(--grotesk);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    transform: translateY(calc(-100% - 20px));
+  }
+  .skip-link:focus { transform: translateY(0); }
 
   /* ---------- Portal chrome ---------- */
   .topbar {
@@ -109,8 +126,8 @@
     letter-spacing: .12em;
     text-transform: uppercase;
   }
-  .topbar nav { display: flex; align-items: center; gap: 6px; }
-  .topbar nav a {
+  .desktop-navigation { display: flex; align-items: center; gap: 6px; }
+  .desktop-navigation a {
     border: 0;
     background: transparent;
     color: #50514c;
@@ -124,9 +141,66 @@
     text-decoration: none;
     transition: background .18s ease, color .18s ease;
   }
-  .topbar nav a:hover { background: var(--soft); color: var(--ink); }
-  .topbar nav a.active { color: var(--signal); background: rgba(239, 62, 47, .08); }
-  .top-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+  .desktop-navigation a:hover { background: var(--soft); color: var(--ink); }
+  .desktop-navigation a.active { color: var(--signal); background: rgba(239, 62, 47, .08); }
+  .top-actions { position: relative; display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+  .mobile-navigation { display: none; }
+  .mobile-navigation summary {
+    min-height: 38px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    font-family: var(--grotesk);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+  }
+  .mobile-navigation summary::-webkit-details-marker { display: none; }
+  .mobile-navigation summary > i {
+    width: 14px;
+    height: 10px;
+    display: block;
+    position: relative;
+    border-top: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+  }
+  .mobile-navigation summary > i span {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    width: 100%;
+    border-top: 2px solid currentColor;
+  }
+  .mobile-navigation[open] summary { border-color: var(--ink); background: var(--ink); color: #fff; }
+  .mobile-navigation nav {
+    width: min(300px, calc(100vw - 36px));
+    padding: 8px;
+    display: grid;
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 18px 44px rgba(23, 23, 20, .16);
+  }
+  .mobile-navigation nav a {
+    padding: 12px 14px;
+    display: flex;
+    border-radius: 8px;
+    color: var(--ink);
+    font-family: var(--grotesk);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .mobile-navigation nav a:hover { background: var(--soft); }
+  .mobile-navigation nav a.active { background: rgba(239, 62, 47, .08); color: var(--signal); }
   .language-switcher {
     display: flex;
     border: 1px solid var(--line);
@@ -1174,7 +1248,8 @@
 
   @media (max-width: 1100px) {
     .topbar { grid-template-columns: 1fr auto; }
-    .topbar nav { display: none; }
+    .desktop-navigation { display: none; }
+    .mobile-navigation { display: block; }
     .hero { min-height: 520px; grid-template-columns: 1fr .9fr; gap: 36px; }
     .hero h1 { font-size: clamp(42px, 6vw, 64px); }
     .viewer-frame { grid-template-columns: minmax(0, 1fr) 330px; }
@@ -1222,6 +1297,8 @@
     .brand-word { font-size: 11px; }
     .brand-mark { width: 26px; height: 26px; font-size: 14px; }
     .top-actions { gap: 8px; }
+    .mobile-navigation summary { width: 38px; padding: 0; justify-content: center; }
+    .mobile-navigation summary > span { display: none; }
     .language-switcher button { min-width: 34px; }
     .hero-body { font-size: 15px; }
     .venue-profile-hero h1 { font-size: clamp(40px, 13vw, 60px); }

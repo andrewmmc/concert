@@ -59,9 +59,10 @@ const {
     data-title-en={title}
     data-title-zh-hk={titleZh}
   >
+    <a class="skip-link" href="#main-content" data-i18n="skipToContent">Skip to content</a>
     <div class:list={['portal', { 'viewer-shell': viewer }]} id="top">
       <Header currentPage={currentPage} />
-      <main class:list={{ 'viewer-main': viewer }}>
+      <main id="main-content" class:list={{ 'viewer-main': viewer }}>
         <slot />
       </main>
       {!viewer && <Footer currentPage={currentPage} />}

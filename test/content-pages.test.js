@@ -50,6 +50,19 @@ test('page hero description styles follow the headline, not the last paragraph',
   assert.doesNotMatch(css, /\.concerts-hero > p:last-child \{/);
 });
 
+test('site navigation remains available on small screens and exposes a skip link', async () => {
+  const header = await readFile(new URL('../src/components/Header.astro', import.meta.url), 'utf8');
+  const layout = await readFile(new URL('../src/layouts/BaseLayout.astro', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../src/app.css', import.meta.url), 'utf8');
+
+  assert.match(header, /class="mobile-navigation"/);
+  assert.match(header, /aria-current=\{active \? 'page'/);
+  assert.match(layout, /class="skip-link" href="#main-content"/);
+  assert.match(layout, /<main id="main-content"/);
+  assert.match(css, /\.mobile-navigation \{ display: block; \}/);
+  assert.doesNotMatch(css, /\.topbar nav \{ display: none; \}/);
+});
+
 test('legal pages describe unofficial use and current data practices', async () => {
   const terms = await readFile(new URL('../src/content/pages/terms.md', import.meta.url), 'utf8');
   const privacy = await readFile(new URL('../src/content/pages/privacy.md', import.meta.url), 'utf8');
