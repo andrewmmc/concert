@@ -946,7 +946,6 @@
     border-radius: 14px;
     overflow: hidden;
     color: inherit;
-    text-decoration: none;
     transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
   }
   .venue-card::before {
@@ -983,24 +982,39 @@
   .venue-card-top .line-chip { box-shadow: 0 5px 18px rgba(23, 23, 20, .2); }
   .venue-card-copy { margin-top: auto; }
   .venue-card-copy h3 { font-family: var(--grotesk); font-size: 21px; font-weight: 700; line-height: 1.2; }
+  .venue-card-copy h3 a { color: inherit; text-decoration: none; }
+  .venue-card-copy h3 a:hover { color: var(--line-color, var(--signal)); }
   .venue-card-copy > span { display: block; margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 1.55; }
   .venue-card-action {
     margin-top: 20px;
-    border: 0;
     border-top: 1px dashed var(--line);
-    background: transparent;
-    color: inherit;
     padding: 12px 0 0;
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
     font-family: var(--grotesk);
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: .08em;
+    letter-spacing: .04em;
   }
-  .venue-card:hover .venue-card-action { color: var(--line-color, var(--signal)); }
-  .venue-card-action span:last-child { color: var(--line-color, var(--signal)); }
+  .venue-card-action a {
+    min-height: 38px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .venue-card-action a:hover { border-color: var(--ink); }
+  .venue-card-action .venue-card-viewer { border-color: var(--ink); background: var(--ink); color: #fff; }
+  .venue-card-action .venue-card-viewer:hover { border-color: var(--line-color); box-shadow: inset 0 0 0 1px var(--line-color); }
+  .venue-card-action a span:last-child { color: var(--line-color, var(--signal)); }
+  .venue-card-action .venue-card-viewer span:last-child { color: var(--acid); }
 
   /* ---------- Concerts ---------- */
   .concert-section {

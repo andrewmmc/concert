@@ -73,6 +73,17 @@ test('venue cards show their Markdown-backed cover images', async () => {
   assert.match(source, /<img src=\{detail\.cover\} alt="" loading="lazy"/);
 });
 
+test('venue cards link directly to both venue details and the default 3D viewer', async () => {
+  const source = await readFile(
+    new URL('../src/components/VenueGrid.astro', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(source, /href=\{`\/venues\/\$\{venue\.id\}\/`\}/);
+  assert.match(source, /href=\{`\/viewer\/\$\{venue\.id\}\/\$\{venue\.defaultLayout\}\/`\}/);
+  assert.match(source, /data-i18n="explore3d"/);
+});
+
 test('venue pages render Markdown-backed official information and website links', async () => {
   const source = await readFile(
     new URL('../src/pages/venues/[venue].astro', import.meta.url),
