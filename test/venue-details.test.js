@@ -63,6 +63,16 @@ test('venue cards source descriptions from venue Markdown', async () => {
   assert.doesNotMatch(source, /english\.subtitle|chinese\.subtitle/);
 });
 
+test('venue cards show their Markdown-backed cover images', async () => {
+  const source = await readFile(
+    new URL('../src/components/VenueGrid.astro', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(source, /class="venue-card-media"/);
+  assert.match(source, /<img src=\{detail\.cover\} alt="" loading="lazy"/);
+});
+
 test('venue pages render Markdown-backed official information and website links', async () => {
   const source = await readFile(
     new URL('../src/pages/venues/[venue].astro', import.meta.url),

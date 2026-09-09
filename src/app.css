@@ -936,7 +936,7 @@
   /* Venue sign-plate cards */
   .venue-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   .venue-card {
-    min-height: 240px;
+    min-height: 360px;
     padding: 20px;
     display: flex;
     flex-direction: column;
@@ -962,7 +962,25 @@
   }
   .venue-card:hover { border-color: var(--line-color, var(--ink)); transform: translateY(-3px); box-shadow: 0 14px 34px rgba(44, 51, 42, .1); }
   .venue-card:hover::before { opacity: 1; }
-  .venue-card-top { display: flex; justify-content: space-between; align-items: center; }
+  .venue-card-media {
+    aspect-ratio: 16 / 9;
+    margin: -20px -20px 24px;
+    position: relative;
+    overflow: hidden;
+    background: var(--soft);
+  }
+  .venue-card-media img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    object-position: center 38%;
+    filter: saturate(.82) contrast(1.04);
+    transition: transform .55s cubic-bezier(.2,.8,.2,1), filter .2s ease;
+  }
+  .venue-card:hover .venue-card-media img { transform: scale(1.035); filter: saturate(.96) contrast(1.04); }
+  .venue-card-top { position: absolute; top: 14px; left: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .venue-card-top .line-chip { box-shadow: 0 5px 18px rgba(23, 23, 20, .2); }
   .venue-card-copy { margin-top: auto; }
   .venue-card-copy h3 { font-family: var(--grotesk); font-size: 21px; font-weight: 700; line-height: 1.2; }
   .venue-card-copy > span { display: block; margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 1.55; }
@@ -1391,7 +1409,7 @@
       .viewer-page .viewer-panel { transition: none; }
     }
     .venue-grid { grid-template-columns: 1fr; }
-    .venue-card { min-height: 220px; }
+    .venue-card { min-height: 340px; }
     .calendar-stamp { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
     .calendar-stamp strong { grid-row: 1 / 3; grid-column: 2; font-size: 56px; }
     .calendar-stamp small { margin-top: 0; }

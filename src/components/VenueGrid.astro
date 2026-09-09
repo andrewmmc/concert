@@ -21,8 +21,11 @@ const t = (key) => translate(ENGLISH, key);
         href={`/venues/${venue.id}/`}
         style={`--line-color: ${line.color}`}
       >
-        <div class="venue-card-top">
-          <span class="line-chip" aria-hidden="true">{line.code}</span>
+        <div class="venue-card-media">
+          <img src={detail.cover} alt="" loading="lazy" />
+          <div class="venue-card-top">
+            <span class="line-chip" aria-hidden="true">{line.code}</span>
+          </div>
         </div>
         <div class="venue-card-copy">
           <h3 data-en={english.name} data-zh-hk={chinese.name}>{english.name}</h3>
