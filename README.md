@@ -28,11 +28,18 @@ for a specific seat, and fly the camera straight to it.
 | **AsiaWorld Expo (Halls 6, 8 & 10)** 亞洲國際博覽館 | TH8400 End Stage | `/viewer/awe-halls/th8400/` |
 | | TH5600 End Stage (Halls 8 & 10) | `/viewer/awe-halls/th5600/` |
 
-The Kai Tak Stadium model follows the row domains and gate totals printed on
-the project source drawing. Level 2 row depth varies by stand: the inset north
-blocks end at V, north outer blocks at DD, the south stand at FF, and the long
-east/west blocks at HH. Level 5 continues through QQ. The drawing totals
-47,459 bowl seats, 512 companion positions, and 512 wheelchair positions.
+The Kai Tak Stadium model places every seat at the centre printed on the
+project source drawing, with the drawing's own row letters and seat numbers.
+Seat numbers run continuously around each stand (the north/east stands and the
+south/west stands each start again at 1), so a section's rows share one number
+range such as 381–407 in section 216. Level 2 rows run to FF/GG, and to YY in
+the deep west stand; Level 5 blocks have lower rows A–M (A–J beside a
+vomitory) and upper rows AA–QQ. The drawing labels 40 radial aisle lines
+(501–540) around 39 Level 5 blocks; blocks take the number at their clockwise
+start, giving 501–539, and each block matches gate L5-01 to L5-39. Wheelchair
+and companion positions are searchable as row WX. Every section reconciles
+with its gate table, for 47,459 bowl seats, 512 companion positions, and 512
+wheelchair positions; loge boxes, VS suites and media desks are excluded.
 
 The Kai Tak Arena end-stage plan reconstructs the two project source drawings
 in `misc/kta/`: a globally numbered lower bowl and upper west stand (Blocks

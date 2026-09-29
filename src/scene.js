@@ -248,17 +248,17 @@ export function addOutline(scene, x, z, w, d, color = 0x58309b, y = 0.04) {
   ));
 }
 
-// Canvas texture for in-scene labels; opts tune the fonts and baselines.
-export function labelTexture(text, sub, color, { font = '900 86px system-ui', subFont = '600 32px system-ui', subColor = '#d7deee', textY = 112, subY = 174 } = {}) {
+// Canvas texture for in-scene labels; opts tune the canvas size, fonts and baselines.
+export function labelTexture(text, sub, color, { width = 512, height = 256, font = '900 86px system-ui', subFont = '600 32px system-ui', subColor = '#d7deee', textY = 112, subY = 174 } = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 256;
+  canvas.width = width; canvas.height = height;
   const context = canvas.getContext('2d');
   context.textAlign = 'center';
   context.fillStyle = color;
   context.font = font;
-  context.fillText(text, 256, textY);
+  context.fillText(text, width / 2, textY);
   context.fillStyle = subColor;
   context.font = subFont;
-  context.fillText(sub, 256, subY);
+  context.fillText(sub, width / 2, subY);
   return new THREE.CanvasTexture(canvas);
 }
