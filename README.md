@@ -43,7 +43,11 @@ wheelchair positions; loge boxes, VS suites and media desks are excluded.
 
 The Kai Tak Arena end-stage plan reconstructs the two project source drawings
 in `misc/kta/`: a globally numbered lower bowl and upper west stand (Blocks
-102–113, 207–208) around an event floor of Blocks A–J. The floor is arranged
+102–113, 207–208) around an event floor of Blocks A–J. Seat ranges were
+sampled cell by cell from the official concert plan, including the stepped
+106–109 corners, the three aisle seats lost to each vomitory in rows L–Q and
+the row-R wheelchair bays; seats sit on that plan's grid. Block 108's 224–250
+band keeps rows A–E from the general venue map. The floor is arranged
 around a central T-stage thrust, so the flanking blocks A–C and G–J face
 inward toward the runway while Blocks D–F face the main stage down the centre.
 

@@ -7,12 +7,19 @@ import {
   KTA_OMITTED_ROWS,
   kta,
   ktaBowlPlacement,
+  ktaIsWheelchairSeat,
+  ktaPlacements,
   ktaRowLabels,
   ktaSeatExists,
   ktaSeatNumbers,
   ktaSeatTotal,
 } from '../src/venues/kta.js';
 import { getVenue, resolveLayout } from '../src/venues/index.js';
+
+const range = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => first + i);
+const section = (id) => KTA_BOWL_SECTIONS.find((candidate) => candidate.id === id);
+const placement = (placements, sec, row, seat) =>
+  placements.find((p) => p.sec === sec && p.row === row && p.seat === seat);
 
 test('KTA is registered at the end-stage route', () => {
   assert.equal(getVenue('kta'), kta);
@@ -22,144 +29,110 @@ test('KTA is registered at the end-stage route', () => {
 
 test('matches the bowl and floor blocks shown by the reference plans', () => {
   assert.deepEqual(
-    KTA_BOWL_SECTIONS.map((section) => section.id),
+    KTA_BOWL_SECTIONS.map((candidate) => candidate.id),
     [102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 207, 208],
   );
   assert.deepEqual(KTA_FLOOR_BLOCKS.map((block) => block.id), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J']);
-});
-
-test('places the 102 and 109 section runs on opposite arena sides', () => {
-  const side = (id) => KTA_BOWL_SECTIONS.find((section) => section.id === id).side;
-  for (const id of [102, 103, 104, 105, 106]) assert.equal(side(id), 'north');
-  for (const id of [109, 110, 111, 112, 113]) assert.equal(side(id), 'south');
-});
-
-test('orders the west sections from 106 through 109 and aligns their upper tiers', () => {
-  const section = (id) => KTA_BOWL_SECTIONS.find((candidate) => candidate.id === id);
-  assert.ok(section(107).center > section(108).center, '107 is on the 106 side of 108');
-  assert.ok(section(207).center > section(208).center, '207 is on the 106 side of 208');
-  assert.ok(section(207).center > 0, '207 aligns above 107');
-  assert.ok(section(208).center < 0, '208 aligns above 108');
-});
-
-test('runs west-section seat numbers from the 106 side toward the 109 side', () => {
-  const section = (id) => KTA_BOWL_SECTIONS.find((candidate) => candidate.id === id);
-  const endpoints = [
-    [107, 195, 221],
-    [108, 224, 279],
-    [207, 180, 221],
-    [208, 224, 293],
-  ];
-  for (const [id, lowSeat, highSeat] of endpoints) {
-    const midpoint = (lowSeat + highSeat) / 2;
-    const low = ktaBowlPlacement(section(id), 0, (lowSeat - midpoint) * 0.38);
-    const high = ktaBowlPlacement(section(id), 0, (highSeat - midpoint) * 0.38);
-    assert.ok(low.z > high.z, `${id} low seats are on the 106 side`);
-  }
-});
-
-test('raises and sets back the upper-west sections clear of 107 and 108', () => {
-  const section = (id) => KTA_BOWL_SECTIONS.find((candidate) => candidate.id === id);
-  for (const [lowerId, upperId] of [[107, 207], [108, 208]]) {
-    const lower = section(lowerId);
-    const upper = section(upperId);
-    const lowerBack = ktaBowlPlacement(lower, lower.rows.length - 1, 0);
-    const upperFront = ktaBowlPlacement(upper, 0, 0);
-    assert.ok(upperFront.y > lowerBack.y, `${upperId} is higher than ${lowerId}`);
-    assert.ok(upperFront.x < lowerBack.x, `${upperId} is set back behind ${lowerId}`);
-  }
-});
-
-test('runs floor Blocks A-J from the 102 side to the 113 side', () => {
-  const z = (id) => KTA_FLOOR_BLOCKS.find((block) => block.id === id).z;
-  for (const id of ['A', 'B', 'C']) assert.ok(z(id) > 0, `Block ${id} is on the 102 side`);
-  assert.ok(z('D') > z('E'));
-  assert.ok(z('E') > z('F'));
-  for (const id of ['G', 'H', 'J']) assert.ok(z(id) < 0, `Block ${id} is on the 113 side`);
+  for (const id of [102, 103, 104, 105, 106]) assert.equal(section(id).stand, 'north');
+  for (const id of [109, 110, 111, 112, 113]) assert.equal(section(id).stand, 'south');
 });
 
 test('omits rows I, O, U and W from every single-letter row domain', () => {
   assert.deepEqual(KTA_OMITTED_ROWS, ['I', 'O', 'U', 'W']);
-  for (const section of [...KTA_BOWL_SECTIONS, ...KTA_FLOOR_BLOCKS]) {
+  for (const candidate of [...KTA_BOWL_SECTIONS, ...KTA_FLOOR_BLOCKS]) {
     for (const omitted of KTA_OMITTED_ROWS) {
-      assert.equal(section.rows.includes(omitted), false, `${section.id} omits row ${omitted}`);
+      assert.equal(ktaRowLabels(candidate.id).includes(omitted), false, `${candidate.id} omits row ${omitted}`);
     }
   }
   assert.deepEqual(ktaRowLabels(102).slice(-4), ['S', 'T', 'V', 'X']);
   assert.deepEqual(ktaRowLabels('A'), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J']);
+  assert.deepEqual(ktaRowLabels(207), ['AA', 'BB', 'CC', 'DD', 'EE', 'FF', 'GG', 'HH']);
 });
 
-test('uses global bowl seat-number bands printed around the arena', () => {
-  assert.deepEqual(ktaSeatNumbers(102, 'A'), [
-    ...Array.from({ length: 14 }, (_, i) => 31 + i),
-    ...Array.from({ length: 14 }, (_, i) => 47 + i),
-  ]);
-  assert.deepEqual(ktaSeatNumbers(106, 'X'), [
-    ...Array.from({ length: 14 }, (_, i) => 151 + i),
-    ...Array.from({ length: 13 }, (_, i) => 167 + i),
-  ]);
-  assert.equal(ktaSeatExists(113, 'X', 444), true);
+test('uses the global bowl seat-number bands printed around the arena', () => {
+  assert.deepEqual(ktaSeatNumbers(102, 'A'), [...range(31, 44), ...range(47, 60)]);
+  assert.deepEqual(ktaSeatNumbers(106, 'X'), [...range(151, 164), ...range(167, 179)]);
+  assert.deepEqual(ktaSeatNumbers(113, 'X'), [...range(415, 428), ...range(431, 444)]);
   assert.equal(ktaSeatExists(113, 'W', 444), false);
-});
-
-test('keeps the two-seat aisles printed between every straight-block seat band', () => {
   const aisleGaps = [
     [102, 45, 46], [103, 75, 76], [104, 105, 106], [105, 135, 136], [106, 165, 166],
     [109, 309, 310], [110, 339, 340], [111, 369, 370], [112, 399, 400], [113, 429, 430],
   ];
-  for (const [section, first, last] of aisleGaps) {
-    for (const row of ktaRowLabels(section)) {
-      assert.equal(ktaSeatExists(section, row, first), false, `${section}-${row}-${first}`);
-      assert.equal(ktaSeatExists(section, row, last), false, `${section}-${row}-${last}`);
+  for (const [id, first, last] of aisleGaps) {
+    for (const row of ktaRowLabels(id)) {
+      assert.equal(ktaSeatExists(id, row, first), false, `${id}-${row}-${first}`);
+      assert.equal(ktaSeatExists(id, row, last), false, `${id}-${row}-${last}`);
     }
   }
 });
 
-test('chamfers Blocks 107 and 108 through row F and keeps 108\'s lower band', () => {
-  assert.deepEqual(ktaSeatNumbers(107, 'A'), Array.from({ length: 19 }, (_, i) => 203 + i));
-  assert.deepEqual(ktaSeatNumbers(107, 'F'), Array.from({ length: 27 }, (_, i) => 195 + i));
-  assert.deepEqual(ktaSeatNumbers(107, 'M'), Array.from({ length: 27 }, (_, i) => 195 + i));
-  assert.equal(ktaSeatExists(107, 'M', 222), false);
+test('drops the three aisle seats beside each vomitory in rows L-Q', () => {
+  assert.deepEqual(ktaSeatNumbers(105, 'K'), [...range(121, 134), ...range(137, 150)]);
+  for (const row of ['L', 'M', 'N', 'P', 'Q']) {
+    assert.deepEqual(ktaSeatNumbers(105, row), [...range(121, 131), ...range(140, 150)], `105 ${row}`);
+    assert.deepEqual(ktaSeatNumbers(110, row), [...range(325, 335), ...range(344, 354)], `110 ${row}`);
+  }
+  assert.deepEqual(ktaSeatNumbers(105, 'R'), [...range(121, 134), ...range(137, 150)]);
+});
 
-  assert.equal(ktaSeatExists(108, 'A', 224), true);
-  assert.equal(ktaSeatExists(108, 'A', 250), true);
+test('marks the row-R wheelchair bays beside each vomitory', () => {
+  for (const seat of [131, 132, 133, 134, 137, 138, 139, 140]) assert.equal(ktaIsWheelchairSeat(105, 'R', seat), true);
+  assert.equal(ktaIsWheelchairSeat(105, 'R', 130), false);
+  assert.equal(ktaIsWheelchairSeat(105, 'S', 134), false);
+  assert.equal(ktaIsWheelchairSeat(106, 'R', 162), true);
+  assert.equal(ktaIsWheelchairSeat(106, 'S', 163), true);
+  assert.equal(ktaIsWheelchairSeat(109, 'R', 312), true);
+  const placements = ktaPlacements();
+  assert.equal(placement(placements, 105, 'R', 134).accessible, true);
+  assert.equal(placement(placements, 105, 'R', 130).accessible, false);
+});
+
+test('steps the corner blocks 106 and 109 exactly as printed', () => {
+  assert.equal(ktaRowLabels(106)[0], 'B');
+  assert.deepEqual(ktaSeatNumbers(106, 'B'), [151, 152]);
+  assert.deepEqual(ktaSeatNumbers(106, 'E'), range(151, 157));
+  assert.deepEqual(ktaSeatNumbers(106, 'K'), range(151, 164));
+  assert.deepEqual(ktaSeatNumbers(106, 'L'), [...range(151, 161), ...range(170, 179)]);
+  assert.deepEqual(ktaSeatNumbers(106, 'R'), [...range(151, 164), ...range(167, 179)]);
+  assert.deepEqual(ktaSeatNumbers(109, 'B'), [323, 324]);
+  assert.deepEqual(ktaSeatNumbers(109, 'H'), range(313, 324));
+  assert.deepEqual(ktaSeatNumbers(109, 'Q'), [...range(296, 305), ...range(314, 324)]);
+  assert.deepEqual(ktaSeatNumbers(109, 'X'), [...range(296, 308), ...range(311, 324)]);
+  assert.equal(ktaSeatExists(106, 'A', 151), false);
+  assert.equal(ktaSeatExists(109, 'K', 296), false);
+});
+
+test('chamfers Blocks 107 and 108 through row E', () => {
+  assert.deepEqual(ktaSeatNumbers(107, 'A'), range(203, 221));
+  assert.deepEqual(ktaSeatNumbers(107, 'C'), range(199, 221));
+  assert.deepEqual(ktaSeatNumbers(107, 'E'), range(196, 221));
+  assert.deepEqual(ktaSeatNumbers(107, 'F'), range(195, 221));
+  assert.deepEqual(ktaSeatNumbers(108, 'A'), [...range(224, 250), ...range(253, 271)]);
+  assert.deepEqual(ktaSeatNumbers(108, 'D'), [...range(224, 250), ...range(253, 276)]);
+  assert.deepEqual(ktaSeatNumbers(108, 'M'), [...range(224, 250), ...range(253, 279)]);
   assert.equal(ktaSeatExists(108, 'A', 251), false);
-  assert.equal(ktaSeatExists(108, 'A', 252), false);
-  assert.equal(ktaSeatExists(108, 'A', 253), true);
-  assert.equal(ktaSeatExists(108, 'A', 271), true);
-  assert.equal(ktaSeatExists(108, 'M', 279), true);
-  assert.equal(ktaSeatExists(108, 'A', 279), false);
+  assert.equal(ktaSeatExists(107, 'M', 222), false);
 });
 
 test('keeps the disjoint upper-west bands and their printed row boundaries', () => {
-  // Block 207: 180-192 begins at BB; 193-194 is always an aisle.
   assert.equal(ktaSeatExists(207, 'AA', 180), false);
   assert.equal(ktaSeatExists(207, 'BB', 180), true);
-  assert.equal(ktaSeatExists(207, 'HH', 192), true);
   assert.equal(ktaSeatExists(207, 'BB', 193), false);
-  assert.equal(ktaSeatExists(207, 'AA', 195), true);
-  assert.equal(ktaSeatExists(207, 'HH', 221), true);
+  assert.deepEqual(ktaSeatNumbers(207, 'AA'), range(196, 220));
+  assert.deepEqual(ktaSeatNumbers(207, 'HH'), [...range(180, 192), ...range(195, 221)]);
 
-  // Block 208: 224-249 is FF-HH, 252-278 is AA-HH, and the stepped
-  // 281-293 cap is BB-GG. Seats 250-251 and 279-280 remain aisles.
   assert.equal(ktaSeatExists(208, 'EE', 224), false);
-  assert.equal(ktaSeatExists(208, 'FF', 224), true);
-  assert.equal(ktaSeatExists(208, 'HH', 249), true);
-  assert.equal(ktaSeatExists(208, 'HH', 250), false);
-  assert.equal(ktaSeatExists(208, 'HH', 278), true);
-  assert.equal(ktaSeatExists(208, 'BB', 279), false);
-  assert.equal(ktaSeatExists(208, 'AA', 281), false);
-  assert.equal(ktaSeatExists(208, 'BB', 293), true);
-  assert.equal(ktaSeatExists(208, 'GG', 284), true);
-  assert.equal(ktaSeatExists(208, 'GG', 285), false);
+  assert.deepEqual(ktaSeatNumbers(208, 'AA'), range(253, 277));
+  assert.deepEqual(ktaSeatNumbers(208, 'HH'), [...range(224, 249), ...range(252, 273)]);
+  assert.deepEqual(ktaSeatNumbers(208, 'EE'), [...range(252, 278), ...range(281, 291)]);
+  assert.deepEqual(ktaSeatNumbers(208, 'GG'), [...range(224, 249), ...range(252, 278), ...range(281, 284)]);
   assert.equal(ktaSeatExists(208, 'HH', 281), false);
 });
 
-test('uses floor row and central-aisle seat hints from the concert plan', () => {
-  const seats26 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
-  const seats12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+test('uses floor rows and seat numbers from the concert plan', () => {
+  const seats26 = [...range(1, 12), ...range(15, 26)];
   for (const block of ['A', 'B', 'D', 'F', 'H', 'J']) assert.deepEqual(ktaSeatNumbers(block, 'A'), seats26);
-  for (const block of ['C', 'E', 'G']) assert.deepEqual(ktaSeatNumbers(block, 'A'), seats12);
+  for (const block of ['C', 'E', 'G']) assert.deepEqual(ktaSeatNumbers(block, 'A'), range(1, 12));
   for (const block of ['A', 'B', 'C', 'G', 'H', 'J']) assert.equal(ktaRowLabels(block).at(-1), 'J');
   for (const block of ['D', 'E', 'F']) assert.equal(ktaRowLabels(block).at(-1), 'K');
   assert.equal(ktaSeatExists('D', 'K', 26), true);
@@ -167,14 +140,50 @@ test('uses floor row and central-aisle seat hints from the concert plan', () => 
   assert.equal(ktaSeatExists('A', 'A', 13), false);
 });
 
-test('matches the seat total reconstructed from the two reference drawings', () => {
-  const bowl = KTA_BOWL_SECTIONS.reduce((total, section) =>
-    total + section.rows.reduce((sum, row) => sum + ktaSeatNumbers(section.id, row).length, 0), 0);
-  const floor = KTA_FLOOR_BLOCKS.reduce((total, section) =>
-    total + section.rows.reduce((sum, row) => sum + ktaSeatNumbers(section.id, row).length, 0), 0);
-  assert.equal(bowl, 6659);
-  assert.equal(floor, 1680);
-  assert.equal(ktaSeatTotal(), 8339);
+test('orients floor seats and rows as printed', () => {
+  const placements = ktaPlacements();
+  const at = (block, row, seat) => placement(placements, block, row, seat);
+  // Seat 1 is at the stage end of A-C and G-J, row A beside the runway.
+  assert.ok(at('A', 'A', 1).x > at('A', 'A', 26).x);
+  assert.ok(at('A', 'A', 1).z < at('A', 'J', 1).z);
+  assert.ok(at('H', 'A', 1).z > at('H', 'J', 1).z);
+  // D, E and F number seat 1 at the 102-106 end, with row A nearest the stage.
+  for (const block of ['D', 'E', 'F']) {
+    const last = block === 'E' ? 12 : 26;
+    assert.ok(at(block, 'A', 1).z > at(block, 'A', last).z, `Block ${block} seat order`);
+    assert.ok(at(block, 'A', 1).x > at(block, 'K', 1).x, `Block ${block} row order`);
+  }
+  assert.ok(at('D', 'A', 1).z > at('E', 'A', 1).z);
+  assert.ok(at('E', 'A', 1).z > at('F', 'A', 1).z);
+});
+
+test('places bowl seats on one numbered line per stand', () => {
+  const north = (row, seat) => ktaBowlPlacement(section(seat > 150 ? 106 : 105), row, seat);
+  assert.ok(north('A', 150).x > north('X', 151).x);
+  assert.ok(Math.abs(north('K', 151).z - north('K', 150).z) < 1e-9, 'row K lines up across 105/106');
+  assert.ok(north('X', 150).z > north('A', 150).z, 'rows run away from the floor');
+  assert.ok(ktaBowlPlacement(section(109), 'X', 296).z < ktaBowlPlacement(section(109), 'A', 324).z);
+  const low = ktaBowlPlacement(section(107), 'A', 203);
+  const high = ktaBowlPlacement(section(108), 'A', 271);
+  assert.ok(low.z > high.z, 'west numbering runs from the 106 side toward the 109 side');
+  for (const [lowerId, upperId, seat] of [[107, 207, 210], [108, 208, 260]]) {
+    const lowerBack = ktaBowlPlacement(section(lowerId), 'M', seat);
+    const upperFront = ktaBowlPlacement(section(upperId), 'AA', seat);
+    assert.ok(upperFront.y > lowerBack.y, `${upperId} is higher than ${lowerId}`);
+    assert.ok(upperFront.x < lowerBack.x, `${upperId} is set back behind ${lowerId}`);
+  }
+});
+
+test('builds one unique placement per modelled seat', () => {
+  const placements = ktaPlacements();
+  const keys = new Set(placements.map((p) => `${p.sec}-${p.row}-${p.seat}`));
+  assert.equal(keys.size, placements.length);
+  assert.equal(placements.length, ktaSeatTotal());
+  const bowl = KTA_BOWL_SECTIONS.reduce((total, candidate) =>
+    total + ktaRowLabels(candidate.id).reduce((sum, row) => sum + ktaSeatNumbers(candidate.id, row).length, 0), 0);
+  assert.equal(bowl, 6457);
+  assert.equal(ktaSeatTotal() - bowl, 1680);
+  assert.equal(placements.filter((p) => p.accessible).length, 8 * 8 + 5 + 2);
 });
 
 test('does not expose misc reference images as public links', () => {
