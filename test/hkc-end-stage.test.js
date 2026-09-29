@@ -4,10 +4,18 @@ import test from 'node:test';
 import {
   END_STAGE_FLOOR_BLOCKS,
   END_STAGE_FLOOR_WZ,
+  END_STAGE_STAGE,
   FLOOR_ROW_LETTERS,
   floorBlockSeatNumbers,
   hkc,
 } from '../src/venues/hkc.js';
+
+const blockExtent = (block) => ({
+  x0: block.x - (block.seats - 1) * block.seatPitch / 2,
+  x1: block.x + (block.seats - 1) * block.seatPitch / 2,
+  z0: block.z,
+  z1: block.z + (block.rows - 1) * block.rowPitch,
+});
 
 test('end-stage layout is registered and selectable', () => {
   const layout = hkc.layouts.find((l) => l.id === 'end-stage');
@@ -16,14 +24,16 @@ test('end-stage layout is registered and selectable', () => {
   assert.equal(layout.comingSoon, undefined);
 });
 
-test('floor blocks cover the Red-range floor gates 42-47', () => {
+test('floor blocks use Brown Gate aisles 62-67, descending towards Blue', () => {
   const gates = new Set();
   for (const block of END_STAGE_FLOOR_BLOCKS) {
     gates.add(block.gateHigh);
     gates.add(block.gateLow);
     assert.equal(block.gateHigh, block.gateLow + 1, 'each block straddles two aisles');
   }
-  assert.deepEqual([...gates].sort((a, b) => a - b), [42, 43, 44, 45, 46, 47]);
+  assert.deepEqual([...gates].sort((a, b) => a - b), [62, 63, 64, 65, 66, 67]);
+  const middleBank = END_STAGE_FLOOR_BLOCKS.filter((b) => b.rowOffset === 7).sort((a, b) => a.x - b.x);
+  assert.deepEqual(middleBank.map((b) => b.gateHigh), [67, 66, 65, 64, 63]);
 });
 
 test('floor banks match the plan: 3 blocks AA-AG, then 5 blocks A-J and K-S', () => {
@@ -33,20 +43,21 @@ test('floor banks match the plan: 3 blocks AA-AG, then 5 blocks A-J and K-S', ()
   assert.equal(byBank(17).length, 5);
   for (const block of byBank(0)) assert.equal(block.seats, 12, 'back bank blocks are 12 seats wide');
   for (const block of byBank(7).concat(byBank(17))) {
-    const side = Math.abs(block.x) > 10;
+    const side = block.gateHigh === 67 || block.gateLow === 62;
     assert.equal(block.seats, side ? 10 : 12, 'outer blocks are 10 seats, centre blocks 12');
   }
 });
 
-test('floor blocks fit the arena floor in front of the stage', () => {
-  // Arena floor is 40 m × 40 m; the stage occupies z > 10 and each bank's
-  // rows step towards -Z.
+test('the stage stands at the Red Gate end with the floor in front of it', () => {
+  const stageFront = END_STAGE_STAGE.z + END_STAGE_STAGE.d / 2;
+  assert.ok(END_STAGE_STAGE.z < 0, 'stage towards the Red Gate (-Z)');
+  // With rows 1-8 withdrawn the floor reaches row 9 (ring 28.9 m); keep
+  // every block inside that ring, clear of the stage.
+  const inside = (x, z) => (Math.abs(x) / 28.4) ** 3.2 + (Math.abs(z) / 28.4) ** 3.2 < 1;
   for (const block of END_STAGE_FLOOR_BLOCKS) {
-    const halfWidth = (block.seats - 1) * 0.55 / 2;
-    const zEnd = block.z - (block.rows - 1) * 0.78;
-    assert.ok(Math.abs(block.x) + halfWidth < 20, `block at x ${block.x} x extent`);
-    assert.ok(block.z < 10, `block at z ${block.z} clears the stage`);
-    assert.ok(zEnd > -20, `block at z ${block.z} z extent`);
+    const { x0, x1, z0, z1 } = blockExtent(block);
+    assert.ok(z0 > stageFront, `block ${block.gateHigh}/${block.gateLow} clears the stage`);
+    for (const x of [x0, x1]) for (const z of [z0, z1]) assert.ok(inside(x, z), `corner ${x},${z} on the floor`);
   }
 });
 
@@ -69,9 +80,9 @@ test('floor row lettering follows the plan: AA-AG back bank, A-J and K-S banks',
   }
 });
 
-test('floor seat numbers: 80s half then 90s half, 89 and 90 at the aisles', () => {
-  assert.deepEqual(floorBlockSeatNumbers(12), [89, 88, 87, 86, 85, 84, 95, 94, 93, 92, 91, 90]);
-  assert.deepEqual(floorBlockSeatNumbers(10), [89, 88, 87, 86, 85, 94, 93, 92, 91, 90]);
+test('floor seat numbers run 90s then 80s from the Yellow side', () => {
+  assert.deepEqual(floorBlockSeatNumbers(12), [90, 91, 92, 93, 94, 95, 84, 85, 86, 87, 88, 89]);
+  assert.deepEqual(floorBlockSeatNumbers(10), [90, 91, 92, 93, 94, 85, 86, 87, 88, 89]);
 });
 
 test('column totals match the plan totals (312) and (190)', () => {
@@ -90,13 +101,10 @@ test('floor seating totals 1316 seats', () => {
 test('two WZ zones flank the back bank without overlapping seats', () => {
   assert.equal(END_STAGE_FLOOR_WZ.length, 2);
   for (const zone of END_STAGE_FLOOR_WZ) {
-    assert.ok(Math.abs(zone.x) < 20 && Math.abs(zone.z) < 20, 'zone on the arena floor');
-    assert.ok(zone.z < 10, 'zone clears the stage');
     for (const block of END_STAGE_FLOOR_BLOCKS) {
-      const halfWidth = (block.seats - 1) * 0.55 / 2;
-      const zEnd = block.z - (block.rows - 1) * 0.78;
-      const overlapX = Math.abs(zone.x - block.x) < halfWidth + 2.1;
-      const overlapZ = zone.z - 1.9 < block.z && zone.z + 1.9 > zEnd;
+      const { x0, x1, z0, z1 } = blockExtent(block);
+      const overlapX = zone.x + zone.w / 2 > x0 && zone.x - zone.w / 2 < x1;
+      const overlapZ = zone.z + zone.d / 2 > z0 && zone.z - zone.d / 2 < z1;
       assert.ok(!(overlapX && overlapZ), `zone at x ${zone.x} overlaps a seat block`);
     }
   }

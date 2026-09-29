@@ -4,10 +4,28 @@ import test from 'node:test';
 import {
   ROW_LIMITS_BY_GATE,
   WHEELCHAIR_PLATFORMS,
+  hkcStandPlacements,
   platformCenterAngle,
+  radialAisleAngle,
   seatExistsOnPlan,
   standSeatPositionInBlock,
 } from '../src/venues/hkc.js';
+
+const DEG = Math.PI / 180;
+const nextAisle = (aisle) => aisle === 79 ? 40 : aisle + 1;
+const countSeats = (gate, rows, seats, layout) => {
+  let total = 0;
+  for (let row = rows[0]; row <= rows[1]; row++) {
+    for (let seat = seats[0]; seat <= seats[1]; seat++) {
+      total += Number(seatExistsOnPlan(gate, row, seat, layout));
+    }
+  }
+  return total;
+};
+// A block holds the 80s of its lower aisle's gate and the 90s of its higher
+// aisle's gate.
+const blockTotal = (lowGate, highGate, rows, layout) =>
+  countSeats(lowGate, rows, [81, 89], layout) + countSeats(highGate, rows, [90, 98], layout);
 
 test('uses the PDF row limits for each gate', () => {
   assert.deepEqual(ROW_LIMITS_BY_GATE[0], [39, 36, 36, 36, 36, 36, 36, 36, 39, 39]);
@@ -16,10 +34,10 @@ test('uses the PDF row limits for each gate', () => {
   assert.deepEqual(ROW_LIMITS_BY_GATE[3], [39, 36, 36, 36, 36, 36, 36, 36, 39, 39]);
 });
 
-test('maps all eleven official wheelchair platform IDs', () => {
+test('anchors the eleven wheelchair platforms at their plan blocks', () => {
   assert.deepEqual(
     WHEELCHAIR_PLATFORMS.map(({ id, aisle }) => [id, aisle]).sort((a, b) => a[0] - b[0]),
-    [[1, 61], [2, 64], [3, 67], [4, 72], [5, 75], [6, 41], [7, 44], [8, 47], [9, 51], [10, 54], [11, 56]],
+    [[1, 62], [2, 66], [3, 72], [4, 74], [5, 76], [6, 42], [7, 44], [8, 46], [9, 52], [10, 54], [11, 56]],
   );
 });
 
@@ -36,42 +54,105 @@ test('rejects coordinates outside the official seat-number domain', () => {
   }
 });
 
-test('WP6 keeps rows 1-8 on the adjacent 90-series half', () => {
-  // WP6 occupies the block between aisles 41 and 42, which holds the high
-  // seats of gate 42 and the low seats of gate 41.  Only the low half starts
-  // at row 9.
-  assert.equal(seatExistsOnPlan(42, 1, 90), true);
-  assert.equal(seatExistsOnPlan(42, 8, 90), true);
-  assert.equal(seatExistsOnPlan(42, 9, 90), true);
-  assert.equal(seatExistsOnPlan(42, 13, 90), true);
-  assert.equal(seatExistsOnPlan(42, 14, 90), false);
-  assert.equal(seatExistsOnPlan(41, 1, 89), false);
-  assert.equal(seatExistsOnPlan(41, 8, 89), false);
-  assert.equal(seatExistsOnPlan(41, 9, 89), true);
+test('matches every lower-tier block total printed on the centre-stage plan', () => {
+  const expected = [
+    [55, 195, 169, 195, 55],
+    [55, 195, 169, 195, 55],
+    [35, 179, 159, 179, 55],
+    [55, 171, 169, 171, 55],
+  ];
+  for (let side = 0; side < 4; side++) {
+    const base = 40 + side * 10;
+    const totals = [2, 3, 4, 5, 6].map((offset) => blockTotal(base + offset, base + offset + 1, [1, 15]));
+    assert.deepEqual(totals, expected[side], `side ${base}`);
+    const nextBase = 40 + ((side + 1) % 4) * 10;
+    assert.equal(blockTotal(base + 7, nextBase + 2, [1, 15]), 68, `corner after aisle ${base + 7}`);
+  }
 });
 
-test('applies a wheelchair platform to both halves of its physical block', () => {
-  assert.equal(seatExistsOnPlan(41, 14, 89), false);
-  assert.equal(seatExistsOnPlan(42, 14, 90), false);
-  assert.equal(seatExistsOnPlan(41, 14, 90), true);
-  assert.equal(seatExistsOnPlan(42, 14, 89), true);
+test('matches the rows 16-20 block totals on every side', () => {
+  for (let base = 40; base <= 70; base += 10) {
+    const totals = [1, 2, 3, 4, 5, 6, 7].map((offset) => blockTotal(base + offset, base + offset + 1, [16, 20]));
+    assert.deepEqual(totals, [36, 28, 43, 24, 43, 28, 36], `side ${base}`);
+  }
 });
 
-test('attributes the two halves of a block to the correct gates', () => {
-  // WP1 occupies the block between aisles 61 and 62.  Gate 62's high seats
-  // retain rows 1-8 while gate 61's low seats start at row 9.
-  assert.equal(seatExistsOnPlan(62, 8, 90), true);
-  assert.equal(seatExistsOnPlan(61, 8, 89), false);
-  assert.equal(seatExistsOnPlan(62, 9, 90), true);
-  assert.equal(seatExistsOnPlan(61, 9, 89), true);
-  // Gate 61's high seats live in the previous block (aisles 60-61) and
-  // gate 62's low seats in the next one (aisles 62-63), both unaffected.
-  assert.equal(seatExistsOnPlan(61, 1, 90), true);
-  assert.equal(seatExistsOnPlan(62, 1, 89), true);
+test('compact platform blocks seat rows 9-13 only', () => {
+  // WP6 fills rows 14-15 of the block between aisles 42 and 43.
+  assert.equal(seatExistsOnPlan(43, 8, 90), false);
+  assert.equal(seatExistsOnPlan(42, 8, 89), false);
+  assert.equal(seatExistsOnPlan(43, 9, 94), true);
+  assert.equal(seatExistsOnPlan(43, 9, 95), false);
+  assert.equal(seatExistsOnPlan(43, 11, 95), true);
+  assert.equal(seatExistsOnPlan(42, 11, 84), false);
+  assert.equal(seatExistsOnPlan(42, 12, 84), true);
+  assert.equal(seatExistsOnPlan(42, 14, 89), false);
+  assert.equal(seatExistsOnPlan(43, 14, 90), false);
 });
 
-test('includes section 76 row 6 seat 93 shown on the centre-stage plan', () => {
+test('central platform blocks keep rows 1-13 in front of the platform', () => {
+  assert.equal(seatExistsOnPlan(45, 1, 96), true);
+  assert.equal(seatExistsOnPlan(45, 1, 97), false);
+  assert.equal(seatExistsOnPlan(44, 13, 84), true);
+  assert.equal(seatExistsOnPlan(44, 14, 84), false);
+  assert.equal(seatExistsOnPlan(45, 15, 90), false);
+});
+
+test('corner blocks pair the last straight gate with the next side', () => {
+  // Between Red aisle 47 and Blue aisle 52: gate 47's 80s and gate 52's 90s.
+  assert.equal(seatExistsOnPlan(47, 8, 89), false);
+  assert.equal(seatExistsOnPlan(47, 9, 87), true);
+  assert.equal(seatExistsOnPlan(47, 9, 86), false);
+  assert.equal(seatExistsOnPlan(47, 15, 84), true);
+  assert.equal(seatExistsOnPlan(52, 9, 92), true);
+  assert.equal(seatExistsOnPlan(52, 9, 93), false);
+  assert.equal(seatExistsOnPlan(52, 15, 96), true);
+  // Corner gate 42 takes its 90s from the Yellow corner block.
+  assert.equal(seatExistsOnPlan(42, 12, 94), true);
+  // Gates 48-51 have no lower-tier seats.
+  for (let gate = 48; gate <= 51; gate++) {
+    assert.equal(countSeats(gate, [1, 15], [81, 98]), 0, `gate ${gate}`);
+  }
+});
+
+test('follows the irregular Green lower blocks around the vomitory', () => {
+  assert.equal(seatExistsOnPlan(65, 13, 86), true);
+  assert.equal(seatExistsOnPlan(65, 13, 87), false);
+  assert.equal(seatExistsOnPlan(65, 14, 89), false);
+  assert.equal(seatExistsOnPlan(66, 14, 98), true);
+  assert.equal(seatExistsOnPlan(64, 13, 92), false);
+  assert.equal(seatExistsOnPlan(64, 13, 93), true);
+  assert.equal(seatExistsOnPlan(63, 15, 81), true);
+  assert.equal(countSeats(64, [11, 11], [81, 89]) + countSeats(65, [11, 11], [90, 98]), 0);
+  assert.equal(seatExistsOnPlan(65, 12, 90), true);
+  assert.equal(seatExistsOnPlan(65, 12, 91), false);
+  assert.equal(seatExistsOnPlan(64, 12, 82), true);
+  // WP1's small (35) block starts at row 11.
+  assert.equal(seatExistsOnPlan(62, 10, 89), false);
+  assert.equal(seatExistsOnPlan(62, 11, 85), true);
+  assert.equal(seatExistsOnPlan(63, 11, 95), true);
+});
+
+test('narrows the Yellow straight blocks to ten seats in rows 1-8', () => {
   assert.equal(seatExistsOnPlan(76, 6, 93), true);
+  assert.equal(seatExistsOnPlan(76, 6, 94), true);
+  assert.equal(seatExistsOnPlan(76, 6, 95), false);
+  assert.equal(seatExistsOnPlan(75, 6, 84), false);
+  assert.equal(seatExistsOnPlan(75, 6, 85), true);
+  assert.equal(seatExistsOnPlan(75, 9, 84), true);
+});
+
+test('applies the PDF seat-number ranges in rows 16-20', () => {
+  assert.equal(seatExistsOnPlan(44, 16, 93), true);
+  assert.equal(seatExistsOnPlan(44, 16, 94), false);
+  assert.equal(seatExistsOnPlan(44, 18, 94), true);
+  assert.equal(seatExistsOnPlan(45, 18, 90), false);
+  assert.equal(seatExistsOnPlan(45, 19, 95), true);
+  assert.equal(seatExistsOnPlan(42, 20, 81), true);
+  assert.equal(seatExistsOnPlan(47, 20, 98), true);
+  assert.equal(seatExistsOnPlan(47, 19, 97), false);
+  assert.equal(seatExistsOnPlan(41, 16, 88), true);
+  assert.equal(seatExistsOnPlan(41, 16, 87), false);
 });
 
 test('packs shortened 8X and 9X ranges together in their area halves', () => {
@@ -95,19 +176,6 @@ test('packs shortened 8X and 9X ranges together in their area halves', () => {
       `seat ${seat} remains in the higher area's half`,
     );
   }
-
-  const centreSpacing = standSeatPositionInBlock(96, lowCount, highCount) -
-    standSeatPositionInBlock(84, lowCount, highCount);
-  assert.ok(Math.abs(
-    centreSpacing - (0.25 / lowCount + 0.25 / highCount),
-  ) < Number.EPSILON);
-});
-
-test('applies the PDF seat-number ranges by row', () => {
-  assert.equal(seatExistsOnPlan(45, 1, 96), true);
-  assert.equal(seatExistsOnPlan(45, 1, 97), false);
-  assert.equal(seatExistsOnPlan(45, 16, 93), true);
-  assert.equal(seatExistsOnPlan(45, 16, 94), false);
 });
 
 test('shortens straight and corner blocks at their actual outer rows', () => {
@@ -121,18 +189,6 @@ test('shortens straight and corner blocks at their actual outer rows', () => {
 });
 
 test('matches all forty upper-block totals printed in the PDF', () => {
-  const nextAisle = (aisle) => aisle === 79 ? 40 : aisle + 1;
-  const outerBlockTotal = (aisle) => {
-    let total = 0;
-    for (let row = 21; row <= 39; row++) {
-      // The block between `aisle` and the next one holds the low seats of
-      // gate `aisle` and the high seats of the next gate.
-      for (let seat = 81; seat <= 89; seat++) total += Number(seatExistsOnPlan(aisle, row, seat));
-      for (let seat = 90; seat <= 98; seat++) total += Number(seatExistsOnPlan(nextAisle(aisle), row, seat));
-    }
-    return total;
-  };
-
   const expected = [
     [188, 154, 214, 224, 203, 224, 214, 154, 188, 205],
     [188, 154, 214, 224, 204, 224, 214, 154, 188, 205],
@@ -143,31 +199,49 @@ test('matches all forty upper-block totals printed in the PDF', () => {
   for (let gate = 0; gate < expected.length; gate++) {
     for (let offset = 0; offset < expected[gate].length; offset++) {
       const aisle = 40 + gate * 10 + offset;
-      assert.equal(outerBlockTotal(aisle), expected[gate][offset], `block after aisle ${aisle}`);
+      assert.equal(blockTotal(aisle, nextAisle(aisle), [21, 39]), expected[gate][offset], `block after aisle ${aisle}`);
     }
   }
 });
 
-test('produces the expected total number of modelled seats', () => {
-  const byTier = [0, 0, 0];
-  for (let aisle = 40; aisle <= 79; aisle++) {
-    for (let row = 1; row <= 39; row++) {
-      for (let seat = 81; seat <= 98; seat++) {
-        const tier = row <= 15 ? 0 : row <= 20 ? 1 : 2;
-        byTier[tier] += Number(seatExistsOnPlan(aisle, row, seat));
-      }
+test('totals the centre-stage and end-stage stands by tier', () => {
+  const byTier = (layout) => {
+    const tiers = [0, 0, 0];
+    for (let gate = 40; gate <= 79; gate++) {
+      tiers[0] += countSeats(gate, [1, 15], [81, 98], layout);
+      tiers[1] += countSeats(gate, [16, 20], [81, 98], layout);
+      tiers[2] += countSeats(gate, [21, 39], [81, 98], layout);
     }
-  }
-
-  assert.deepEqual(byTier, [7030, 1720, 7662]);
-  assert.equal(byTier.reduce((total, seats) => total + seats, 0), 16412);
+    return tiers;
+  };
+  assert.deepEqual(byTier('center-stage'), [2838, 952, 7662]);
+  // The end stage withdraws the retractable rows 1-8 on all four sides.
+  assert.deepEqual(byTier('end-stage'), [1638, 952, 7662]);
+  assert.equal(countSeats(44, [1, 8], [81, 98], 'end-stage'), 0);
+  assert.equal(seatExistsOnPlan(44, 9, 89, 'end-stage'), true);
 });
 
-test('centres each wheelchair platform on the block after its aisle', () => {
-  // WP6 anchors at aisle 41: the block between aisles 41 and 42 spans
-  // 243-252° on the Red side, so the slab's middle sits at 247.5°.
-  const DEG = Math.PI / 180;
-  assert.equal(platformCenterAngle(41), 247.5 * DEG);
-  assert.equal(platformCenterAngle(61), 67.5 * DEG);
-  assert.equal(platformCenterAngle(72), 166.5 * DEG);
+test('places every stand seat exactly once', () => {
+  for (const [layout, total] of [['center-stage', 11452], ['end-stage', 10252]]) {
+    const placements = hkcStandPlacements(layout);
+    assert.equal(placements.length, total);
+    assert.equal(new Set(placements.map((p) => `${p.sec}-${p.row}-${p.seat}`)).size, total);
+  }
+});
+
+test('orders lower-tier seats from 89 at the lower aisle to 90 at the higher', () => {
+  const row = hkcStandPlacements()
+    .filter((p) => p.row === 1 && (p.sec === 43 && p.seat <= 89 || p.sec === 44 && p.seat >= 90))
+    .sort((a, b) => a.x - b.x);
+  // On the Red side (-Z) aisle numbers increase towards +X.
+  assert.deepEqual(row.map((p) => p.seat), [89, 88, 87, 86, 85, 84, 96, 95, 94, 93, 92, 91, 90]);
+});
+
+test('centres the aisles and platforms on each side axis', () => {
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≈ ${expected}`);
+  close((radialAisleAngle(44) + radialAisleAngle(45)) / 2, 270 * DEG);
+  close(radialAisleAngle(49) + 4.5 * DEG, 315 * DEG);
+  close(platformCenterAngle(44), 270 * DEG);
+  close(platformCenterAngle(74), 180 * DEG);
+  close(platformCenterAngle(42) + platformCenterAngle(46), 540 * DEG);
 });

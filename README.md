@@ -52,12 +52,17 @@ around a central T-stage thrust, so the flanking blocks A–C and G–J face
 inward toward the runway while Blocks D–F face the main stage down the centre.
 
 Modelled from the official LCSD arena plans with the real HKC conventions:
-40 sections (Red 40–49, Blue 50–59, Green 60–69, Yellow 70–79), rows 1–39,
-and the column-slot seat numbering (81–98) repeated per section row. Arena
-40 m × 40 m · ceiling 23 m · inverted-pyramid roof 41 m. The end-stage
-layout moves the stage to the Green Gate (60s) end and adds 1,316 flat-floor
-seats in thirteen Brown Gate (啡閘) blocks (gates 42–47, rows AA–S) plus
-two arena-floor wheelchair seating zones.
+40 gate aisles (Red 40–49, Blue 50–59, Green 60–69, Yellow 70–79), rows 1–39,
+and seat numbers 81–98, where each block between two aisles holds the 80s of
+the lower gate and the 90s of the higher one. Every printed block total is
+reproduced: rows 1–15 sit in five straight blocks per side (retractable rows
+1–8 in front of the middle three only) and curved (68) corner blocks, with
+the eleven wheelchair platforms WP1–WP11 on rows 14–15. Green's lower blocks
+step round a central vomitory. In total there are 11,452 centre-stage stand
+seats. Arena 40 m × 40 m · ceiling 23 m · inverted-pyramid roof 41 m. The
+end-stage layout withdraws rows 1–8, puts the stage at the Red Gate end and
+adds 1,316 flat-floor seats in thirteen Brown Gate (啡閘) blocks (aisles
+62–67, rows AA–S) plus two arena-floor wheelchair seating zones.
 
 - [Centre-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_center_stage.pdf)
 - [End-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_end_stage.pdf)
