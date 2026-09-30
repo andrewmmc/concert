@@ -78,6 +78,14 @@ outward, floor rows A–V from the stage, no I or O. Seat 1 is at the end
 nearest the previous block number, and floor seats start on the Blocks 1–7
 side.
 
+The AsiaWorld Expo Halls 6, 8 & 10 layouts trace every row, bank and stage
+from the VIVA TH8400 and TH5600 drawings at a 0.5 m seat pitch. Both drawings
+show the same Hall 10 seat riser: Block C is the narrow front, 18 rows on the
+8"–40" platforms, and Block D is the wide back, 14 rows on the 48"–104"
+platforms behind a 64" cross-aisle. Each riser row sits at its printed platform
+height. The drawings carry no row or seat labels, so rows count from the stage
+within each block and seats run across the full row from plan-left.
+
 ## Known limitations
 
 - Seat dimensions are visual approximations and are scaled to fit the available
