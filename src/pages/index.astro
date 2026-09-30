@@ -1,91 +1,20 @@
 ---
-import { getEntry } from 'astro:content';
-import VenueGrid from '../components/VenueGrid.astro';
+import Viewer from '../components/Viewer.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { ENGLISH, TRADITIONAL_CHINESE, getVenueText } from '../lib/i18n.js';
-import { venueLine } from '../lib/venueLines.js';
-import { venues } from '../venues/index.js';
+import { ENGLISH, TRADITIONAL_CHINESE, getVenueText, translate } from '../lib/i18n.js';
+import { defaultVenue, resolveLayout } from '../venues/index.js';
 
-const entry = await getEntry('pages', 'home');
-if (!entry || entry.data.type !== 'home') {
-  throw new Error('Missing home Markdown content');
-}
-const content = entry.data;
+const venue = defaultVenue;
+const layout = resolveLayout(venue);
+const text = getVenueText(ENGLISH, venue, layout);
+const chineseText = getVenueText(TRADITIONAL_CHINESE, venue, layout);
 ---
 
-<BaseLayout currentPage="home" description={content.hero.description}>
-  <section class="hero">
-    <div class="hero-copy reveal">
-      <p class="eyebrow" data-en={content.hero.eyebrow} data-zh-hk={content.hero.eyebrowZh}>{content.hero.eyebrow}</p>
-      <h1>
-        <span data-en={content.hero.title} data-zh-hk={content.hero.titleZh}>{content.hero.title}</span>
-        <em data-en={content.hero.titleAccent} data-zh-hk={content.hero.titleAccentZh}>{content.hero.titleAccent}</em>
-      </h1>
-      <p class="hero-body" data-en={content.hero.description} data-zh-hk={content.hero.descriptionZh}>{content.hero.description}</p>
-      <div class="hero-actions">
-        <a class="button-primary" href={content.hero.primaryAction.href}>
-          <span data-en={content.hero.primaryAction.label} data-zh-hk={content.hero.primaryAction.labelZh}>{content.hero.primaryAction.label}</span>
-          <span aria-hidden="true">→</span>
-        </a>
-        <a class="button-link" href={content.hero.secondaryAction.href}>
-          <span data-en={content.hero.secondaryAction.label} data-zh-hk={content.hero.secondaryAction.labelZh}>{content.hero.secondaryAction.label}</span>
-          <span aria-hidden="true">→</span>
-        </a>
-      </div>
-    </div>
-
-    <nav class="hero-board reveal delay-one" aria-label={content.board.title}>
-      <div class="board-head">
-        <span data-en={content.board.title} data-zh-hk={content.board.titleZh}>{content.board.title}</span>
-        <span class="board-stamp">852 · HKT</span>
-      </div>
-      <ul>
-        {venues.map((venue) => {
-          const line = venueLine(venue.id);
-          const english = getVenueText(ENGLISH, venue);
-          const chinese = getVenueText(TRADITIONAL_CHINESE, venue);
-          return (
-            <li>
-              <a href={`/venues/${venue.id}/`} style={`--line-color: ${line.color}`}>
-                <span class="line-chip" aria-hidden="true">{line.code}</span>
-                <span class="board-name" data-en={english.name} data-zh-hk={chinese.name}>{english.name}</span>
-                <span class="board-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-      <p class="board-foot" data-en={content.board.note} data-zh-hk={content.board.noteZh}>{content.board.note}</p>
-    </nav>
-  </section>
-
-  <section class="portal-paths">
-    <div class="section-heading">
-      <p class="eyebrow" data-en={content.paths.eyebrow} data-zh-hk={content.paths.eyebrowZh}>{content.paths.eyebrow}</p>
-      <h2 data-en={content.paths.title} data-zh-hk={content.paths.titleZh}>{content.paths.title}</h2>
-      <p class="section-description" data-en={content.paths.description} data-zh-hk={content.paths.descriptionZh}>{content.paths.description}</p>
-    </div>
-    <div class="path-grid">
-      {content.paths.items.map((item, index) => (
-        <article>
-          <span>{String(index + 1).padStart(2, '0')}</span>
-          <h3 data-en={item.title} data-zh-hk={item.titleZh}>{item.title}</h3>
-          <p data-en={item.description} data-zh-hk={item.descriptionZh}>{item.description}</p>
-          <a href={item.href}>
-            <span data-en={item.action} data-zh-hk={item.actionZh}>{item.action}</span>
-            <span aria-hidden="true">→</span>
-          </a>
-        </article>
-      ))}
-    </div>
-  </section>
-
-  <section class="home-venue-preview">
-    <div class="section-heading">
-      <p class="eyebrow" data-en={content.venueDirectory.eyebrow} data-zh-hk={content.venueDirectory.eyebrowZh}>{content.venueDirectory.eyebrow}</p>
-      <h2 data-en={content.venueDirectory.title} data-zh-hk={content.venueDirectory.titleZh}>{content.venueDirectory.title}</h2>
-      <p class="section-description" data-en={content.venueDirectory.description} data-zh-hk={content.venueDirectory.descriptionZh}>{content.venueDirectory.description}</p>
-    </div>
-    <VenueGrid venues={venues} compact />
-  </section>
+<BaseLayout
+  venueId={venue.id}
+  layoutId={layout.id}
+  title={`${text.name} — ${translate(ENGLISH, 'siteName')}`}
+  titleZh={`${chineseText.name} — ${translate(TRADITIONAL_CHINESE, 'siteName')}`}
+>
+  <Viewer venue={venue} layout={layout} />
 </BaseLayout>

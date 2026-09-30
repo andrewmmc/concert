@@ -14,6 +14,11 @@ for a specific seat, and fly the camera straight to it.
 - ♿ Wheelchair platforms and arena-floor wheelchair zones
 - 🎭 Multiple seating layouts per venue (e.g. centre stage / end stage)
 - 🔗 Deep-linkable routes per venue and layout
+- 📱 Touch-friendly phone layout with a bottom-sheet control panel
+
+The home page (`/`) opens the Hong Kong Coliseum centre-stage model. The
+earlier concert portal (guides, listings and venue pages) lives on the
+[`portal`](https://github.com/andrewmmc/concert/tree/portal) branch.
 
 ## Currently supported
 
@@ -103,7 +108,8 @@ within each block and seats run across the full row from plan-left.
 - Generated viewer routes — `/viewer/<venue>/<layout>/`
 
 Legacy hash links such as `#/<venue>/<layout>` redirect to the matching Astro
-route.
+route, and retired portal URLs (`/guide/`, `/venues/<venue>/`, …) redirect into
+the viewer.
 
 ## Getting started
 
@@ -129,8 +135,8 @@ Venues are data modules under `src/venues/`:
    (`{ target: [x, y, z], position: [x, y, z] }`) frames the initial view;
    missing entries fall back to the default framing.
 2. Register it in `src/venues/index.js` (`venues` array).
-3. Astro generates its venue and viewer pages at build time, and the venue
-   picker includes it automatically.
+3. Astro generates its viewer pages at build time, and the venue picker
+   includes it automatically.
 
 ## Data sources
 
@@ -148,14 +154,3 @@ Venues are data modules under `src/venues/`:
   and seat numbering.
 - AsiaWorld Expo VIVA TH8400 and TH5600 end-stage plans — project source drawings in
   `misc/awe_halls/`.
-
-## Managing guide posts
-
-The “Before You Go” guide is a collection of Markdown blog posts in
-`src/content/guides/`. Each article has an English file under `en/` and a
-Traditional Chinese file under `zh-HK/`.
-
-To add an article, copy one existing pair and update its frontmatter and
-Markdown body. Both files must use the same `translationKey`, `publishedAt`
-and `order`. The `translationKey` becomes the URL, for example
-`translationKey: before-buying` creates `/guide/before-buying/`.

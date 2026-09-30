@@ -6,14 +6,20 @@ This repository contains an interactive 3D seating-plan viewer for Hong Kong
 concert venues. It uses Astro 5, Three.js, and native JavaScript ES modules.
 Keep changes focused and preserve the existing lightweight setup.
 
+The site is viewer-only: `/` renders the default venue (Hong Kong Coliseum).
+The former concert portal (guides, listings, venue pages) lives on the
+`portal` branch; do not reintroduce it on `master`. Check phone-width layouts
+(≤560px bottom sheet) when changing viewer UI.
+
 ## Important paths
 
 - `src/pages/` — Astro file-based routes
 - `src/layouts/BaseLayout.astro` — shared document shell and metadata
-- `src/components/` — reusable Astro components
+- `src/components/` — reusable Astro components (`Viewer.astro` holds the viewer markup)
 - `src/scripts/viewer.js` — client-side 3D viewer controller
 - `src/scene.js` — shared Three.js scene and geometry helpers
 - `src/lib/router.js` — legacy hash-route compatibility helpers
+- `src/lib/redirects.js` — redirects from retired portal URLs into the viewer
 - `src/venues/` — venue metadata and 3D model builders
 - `test/` — unit tests using Node.js's built-in test runner
 - `.github/workflows/` — GitHub Actions workflows

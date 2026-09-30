@@ -1,55 +1,17 @@
 ---
 import { ENGLISH, translate } from '../lib/i18n.js';
 
-const { currentPage = '' } = Astro.props;
 const t = (key) => translate(ENGLISH, key);
-
-const navigation = [
-  { page: 'home', href: '/', label: 'navHome' },
-  { page: 'guide', href: '/guide/', label: 'navGuide' },
-  { page: 'concerts', href: '/concerts/', label: 'navConcerts' },
-  { page: 'venues', href: '/venues/', label: 'navVenues', alsoActive: 'venue' },
-  { page: 'viewer', href: '/viewer/hkc/center-stage/', label: 'navExplore' },
-];
 ---
 
 <header class="topbar">
-  <a class="brand" href="/" aria-label={t('siteName')}>
+  <a class="brand" href="/" aria-label={t('siteName')} data-i18n-aria-label="siteName">
     <span class="brand-mark" aria-hidden="true"></span>
     <span class="brand-word" data-i18n="shortBrand">{t('shortBrand')}</span>
   </a>
 
-  <nav class="desktop-navigation" aria-label={t('navLabel')} data-i18n-aria-label="navLabel">
-    {navigation.map((item) => {
-      const active = currentPage === item.page || currentPage === item.alsoActive;
-      return (
-        <a class:list={{ active }} href={item.href} data-i18n={item.label} aria-current={active ? 'page' : undefined}>
-          {t(item.label)}
-        </a>
-      );
-    })}
-  </nav>
-
-  <div class="top-actions">
-    <details class="mobile-navigation">
-      <summary aria-label={t('navMenu')} data-i18n-aria-label="navMenu">
-        <span data-i18n="navMenu">{t('navMenu')}</span>
-        <i aria-hidden="true"><span></span></i>
-      </summary>
-      <nav aria-label={t('navLabel')} data-i18n-aria-label="navLabel">
-        {navigation.map((item) => {
-          const active = currentPage === item.page || currentPage === item.alsoActive;
-          return (
-            <a class:list={{ active }} href={item.href} data-i18n={item.label} aria-current={active ? 'page' : undefined}>
-              {t(item.label)}
-            </a>
-          );
-        })}
-      </nav>
-    </details>
-    <div class="language-switcher" role="group" aria-label={t('language')} data-i18n-aria-label="language">
-      <button type="button" data-locale="zh-HK" aria-label={t('traditionalChinese')} data-i18n-aria-label="traditionalChinese">繁</button>
-      <button type="button" data-locale="en" aria-label={t('english')} data-i18n-aria-label="english">EN</button>
-    </div>
+  <div class="language-switcher" role="group" aria-label={t('language')} data-i18n-aria-label="language">
+    <button type="button" data-locale="zh-HK" aria-label={t('traditionalChinese')} data-i18n-aria-label="traditionalChinese">繁</button>
+    <button type="button" data-locale="en" aria-label={t('english')} data-i18n-aria-label="english">EN</button>
   </div>
 </header>

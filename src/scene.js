@@ -92,6 +92,14 @@ export function ringStripGeo(ringR, rings, segs = 200, th0 = 0, th1 = Math.PI * 
   return g;
 }
 
+// Default venue framings are tuned for landscape canvases. On narrower
+// canvases, pull the camera back along its view direction so the same
+// horizontal extent stays in frame.
+export function fitCameraPosition(target, position, aspect, { referenceAspect = 1.2, maxScale = 2 } = {}) {
+  const scale = Math.min(maxScale, Math.max(1, referenceAspect / aspect));
+  return position.map((value, axis) => target[axis] + (value - target[axis]) * scale);
+}
+
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));

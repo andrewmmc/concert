@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 import {
   createSeatInstances,
+  fitCameraPosition,
   getSeatSurroundingsView,
   getSeatView,
   makeRingR,
@@ -149,4 +150,13 @@ test('getSeatView rejects incomplete inputs', () => {
   assert.throws(() => getSeatView({ x: 0, y: 0, z: 0 }, new THREE.Group()), TypeError);
   assert.throws(() => getSeatView({ x: 0, y: NaN, z: 0 }, new THREE.Mesh()), TypeError);
   assert.throws(() => getSeatSurroundingsView({ x: 0, y: NaN, z: 0 }), TypeError);
+});
+
+test('fitCameraPosition keeps landscape framing and pulls back on narrow canvases', () => {
+  const target = [0, 4, 0];
+  const position = [76, 58, 76];
+
+  assert.deepEqual(fitCameraPosition(target, position, 1.6), position);
+  fitCameraPosition(target, position, 0.8).forEach((value, axis) => closeTo(value, [114, 85, 114][axis]));
+  assert.deepEqual(fitCameraPosition(target, position, 0.3), [152, 112, 152]);
 });

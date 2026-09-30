@@ -1,22 +1,31 @@
 ---
-import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
+import { ENGLISH, translate } from '../lib/i18n.js';
 import localeBootstrap from '../scripts/locale-bootstrap.js?raw';
+import { venues } from '../venues/index.js';
 import '../app.css';
 
 const {
-  currentPage = '',
-  description = 'A bilingual Hong Kong concert portal with interactive 3D venue seating plans, transport guides and community features.',
-  title = 'Hong Kong Concert Guide',
-  titleZh = '香港演唱會指南',
+  description = translate(ENGLISH, 'siteDescription'),
+  title = translate(ENGLISH, 'siteName'),
+  titleZh = translate('zh-HK', 'siteName'),
   venueId,
   layoutId,
-  viewer = false,
 } = Astro.props;
+
+const viewerLayouts = Object.fromEntries(venues.map((venue) => [
+  venue.id,
+  {
+    defaultLayout: venue.defaultLayout,
+    layouts: venue.layouts
+      .filter((layout) => !('comingSoon' in layout && layout.comingSoon))
+      .map((layout) => layout.id),
+  },
+]));
 ---
 
 <!doctype html>
-<html lang="en" class:list={{ 'viewer-open': viewer }}>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -34,38 +43,30 @@ const {
     <title>{title}</title>
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
-    <meta property="og:description" content="Plan your next Hong Kong concert with interactive 3D venue views and practical local guides." />
-    <script is:inline>
+    <meta property="og:description" content={translate(ENGLISH, 'ogDescription')} />
+    <script is:inline define:vars={{ viewerLayouts }}>
       (() => {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-        if (!parts.length) return;
-        if (parts[0] === 'venue' && parts[1]) {
-          location.replace(`/venues/${parts[1]}/`);
-          return;
-        }
-        const portalRoutes = new Set(['guide', 'concerts', 'venues', 'terms', 'privacy']);
-        if (portalRoutes.has(parts[0])) {
-          location.replace(`/${parts[0]}/`);
-          return;
-        }
-        if (parts.length >= 2) location.replace(`/viewer/${parts[0]}/${parts[1]}/`);
+        const venueId = parts[0] === 'venue' ? parts[1] : parts[0];
+        const venue = viewerLayouts[venueId];
+        if (!venue) return;
+        const layoutId = parts[0] !== 'venue' && venue.layouts.includes(parts[1]) ? parts[1] : venue.defaultLayout;
+        location.replace(`/viewer/${venueId}/${layoutId}/`);
       })();
     </script>
   </head>
   <body
-    class:list={{ 'viewer-open': viewer }}
     data-venue-id={venueId}
     data-layout-id={layoutId}
     data-title-en={title}
     data-title-zh-hk={titleZh}
   >
-    <a class="skip-link" href="#main-content" data-i18n="skipToContent">Skip to content</a>
-    <div class:list={['portal', { 'viewer-shell': viewer }]} id="top">
-      <Header currentPage={currentPage} />
-      <main id="main-content" class:list={{ 'viewer-main': viewer }}>
+    <a class="skip-link" href="#viewer-controls" data-i18n="skipToContent">Skip to seat controls</a>
+    <div class="app-shell" id="top">
+      <Header />
+      <main id="main-content" class="viewer-main">
         <slot />
       </main>
-      {!viewer && <Footer currentPage={currentPage} />}
     </div>
 
     <script>

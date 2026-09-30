@@ -1,4 +1,11 @@
-import { createScene, getSeatSurroundingsView, getSeatView, HOVER, PIN } from '../scene.js';
+import {
+  createScene,
+  fitCameraPosition,
+  getSeatSurroundingsView,
+  getSeatView,
+  HOVER,
+  PIN,
+} from '../scene.js';
 import {
   describeSeat,
   describeStage,
@@ -29,6 +36,17 @@ function goToViewer(venueId, layoutId) {
 
 export function shouldDestroyViewer(event) {
   return !event?.persisted;
+}
+
+const TAP_TOLERANCE = 6;
+
+export function isTap(start, end, tolerance = TAP_TOLERANCE) {
+  if (!start) return true;
+  return Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY) <= tolerance;
+}
+
+export function sheetPeekHeight({ toggleHeight, seatCardBottom = 0, hasSeat = false, gap = 12 }) {
+  return hasSeat ? Math.max(toggleHeight, seatCardBottom + gap) : toggleHeight;
 }
 
 export function initializeViewer() {
@@ -77,12 +95,18 @@ export function initializeViewer() {
   let seatViewMode = null;
   let pointerX = 0;
   let pointerY = 0;
+  let pointerType = 'mouse';
+  let pointerStart = null;
   let mouseDirty = false;
   let picking = true;
   let pickingFrame = 0;
 
   function t(key) {
     return translate(getActiveLocale(), key);
+  }
+
+  function isBottomSheet() {
+    return matchMedia('(max-width: 560px)').matches;
   }
 
   function setSeatColor(index, color) {
@@ -129,11 +153,13 @@ export function initializeViewer() {
     const info = describePlacement(placements[index]);
     seatMain.textContent = info.main;
     seatSub.textContent = info.sub;
+    updateSheetPeek();
   }
 
   function clearSeatInfo() {
     seatMain.textContent = t('noSeatSelected');
     seatSub.textContent = t('selectSeatHint');
+    updateSheetPeek();
   }
 
   function setViewMode(mode) {
@@ -152,6 +178,7 @@ export function initializeViewer() {
     pinnedId = -1;
     hideTooltip();
     seatCard.classList.remove('has-seat');
+    root.classList.remove('has-seat');
     seatActions.hidden = true;
     setViewMode(null);
     clearSeatInfo();
@@ -175,20 +202,31 @@ export function initializeViewer() {
     pinnedId = index;
     restoreSeat(previousPinnedId);
     setSeatColor(index, PIN);
-    showSeatInfo(index);
     seatCard.classList.add('has-seat');
+    root.classList.add('has-seat');
     seatActions.hidden = false;
+    showSeatInfo(index);
     viewFromSeat(index);
-    if (matchMedia('(max-width: 560px)').matches) setPanelOpen(true);
+    if (pointerType !== 'mouse') hideTooltip();
+    if (isBottomSheet()) {
+      document.activeElement?.blur?.();
+      setPanelOpen(false);
+    }
+  }
+
+  function defaultFraming() {
+    const target = venue.defaultCamera?.target ?? [0, 4, 0];
+    const position = venue.defaultCamera?.position ?? [76, 58, 76];
+    return {
+      target: new THREE.Vector3(...target),
+      position: new THREE.Vector3(...fitCameraPosition(target, position, camera.aspect)),
+    };
   }
 
   function resetCamera() {
     setViewMode(null);
-    const defaultCamera = venue.defaultCamera;
-    flyTo(
-      new THREE.Vector3(...(defaultCamera?.target ?? [0, 4, 0])),
-      new THREE.Vector3(...(defaultCamera?.position ?? [76, 58, 76])),
-    );
+    const framing = defaultFraming();
+    flyTo(framing.target, framing.position);
   }
 
   function buildModel() {
@@ -208,9 +246,9 @@ export function initializeViewer() {
     roofGroup.visible = roofInput.checked;
     labelGroup.visible = labelsInput.checked;
 
-    const defaultCamera = venue.defaultCamera;
-    camera.position.set(...(defaultCamera?.position ?? [76, 58, 76]));
-    controls.target.set(...(defaultCamera?.target ?? [0, 4, 0]));
+    const framing = defaultFraming();
+    camera.position.copy(framing.position);
+    controls.target.copy(framing.target);
     controls.update();
   }
 
@@ -275,7 +313,7 @@ export function initializeViewer() {
     selectSeat(index);
   }
 
-  function onPointerMove(event) {
+  function updatePointer(event) {
     const rect = canvas.getBoundingClientRect();
     mouseNDC.set(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -283,7 +321,31 @@ export function initializeViewer() {
     );
     pointerX = event.clientX;
     pointerY = event.clientY;
+  }
+
+  function onPointerMove(event) {
+    if (event.pointerType && event.pointerType !== 'mouse') return;
+    pointerType = 'mouse';
+    updatePointer(event);
     mouseDirty = true;
+  }
+
+  function onPointerDown(event) {
+    pointerType = event.pointerType || 'mouse';
+    pointerStart = { clientX: event.clientX, clientY: event.clientY };
+    canvas.classList.add('dragging');
+    if (pointerType !== 'mouse') hideTooltip();
+  }
+
+  function onCanvasClick(event) {
+    const tapped = isTap(pointerStart, event);
+    pointerStart = null;
+    if (!tapped) return;
+    updatePointer(event);
+    pick();
+    mouseDirty = false;
+    if (hoveredId >= 0) selectSeat(hoveredId);
+    else clearPin();
   }
 
   function onPointerLeave() {
@@ -317,18 +379,36 @@ export function initializeViewer() {
   stageButton.addEventListener('click', () => pinnedId >= 0 && viewFromSeat(pinnedId));
   surroundingsButton.addEventListener('click', () => pinnedId >= 0 && viewSeatSurroundings(pinnedId));
 
+  function sheetPeek() {
+    return sheetPeekHeight({
+      toggleHeight: panelButton.offsetHeight,
+      seatCardBottom: seatCard.offsetTop + seatCard.offsetHeight,
+      hasSeat: pinnedId >= 0,
+    });
+  }
+
+  function updateSheetPeek() {
+    if (!isBottomSheet()) {
+      viewerPanel.style.removeProperty('--sheet-peek');
+      return;
+    }
+    viewerPanel.style.setProperty('--sheet-peek', `${sheetPeek()}px`);
+  }
+
   function setPanelOpen(open) {
     viewerPanel.classList.toggle('is-open', open);
     panelButton.setAttribute('aria-expanded', String(open));
     panelSymbol.textContent = open ? '↓' : '↑';
     viewerPanel.style.transform = '';
+    if (!open) viewerPanel.scrollTop = 0;
+    updateSheetPeek();
   }
 
   let panelDrag;
   let suppressPanelClick = false;
   panelButton.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
-    const travel = viewerPanel.offsetHeight - panelButton.offsetHeight;
+    const travel = Math.max(0, viewerPanel.offsetHeight - sheetPeek());
     panelDrag = {
       pointerId: event.pointerId,
       startY: event.clientY,
@@ -370,7 +450,7 @@ export function initializeViewer() {
   });
 
   const settingsButton = root.querySelector('[data-action="settings"]');
-  const settingsPanel = root.querySelector('#portal-settings');
+  const settingsPanel = root.querySelector('#viewer-settings');
   settingsButton.addEventListener('click', () => {
     const open = settingsPanel.hidden;
     settingsPanel.hidden = !open;
@@ -396,11 +476,8 @@ export function initializeViewer() {
 
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerleave', onPointerLeave);
-  canvas.addEventListener('pointerdown', () => canvas.classList.add('dragging'));
-  canvas.addEventListener('click', () => {
-    if (hoveredId >= 0) selectSeat(hoveredId);
-    else clearPin();
-  });
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('click', onCanvasClick);
   addEventListener('pointerup', () => canvas.classList.remove('dragging'));
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape') clearPin({ reset: true });
@@ -423,6 +500,7 @@ export function initializeViewer() {
   addEventListener('pageshow', () => {
     engine.resize();
   });
+  addEventListener('resize', updateSheetPeek);
   addEventListener('pagehide', (event) => {
     if (!shouldDestroyViewer(event)) return;
     picking = false;
