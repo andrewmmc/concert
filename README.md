@@ -24,7 +24,7 @@ for a specific seat, and fly the camera straight to it.
 | **Queen Elizabeth Stadium** 伊利沙伯體育館 | Five arena layouts | `/viewer/qes/end-stage/` |
 | **Kai Tak Arena** 啟德體藝館 | End Stage 正面舞台 | `/viewer/kta/end-stage/` |
 | **Kai Tak Stadium** 啟德主場館 | Fixed stadium seating plan | `/viewer/kts/stadium/` |
-| **AsiaWorld Expo (Hall 1 Arena)** 亞洲國際博覽館 | EDAN LUI 2023 End Stage | `/viewer/awe/end-stage/` |
+| **AsiaWorld Expo (Hall 1 Arena)** 亞洲國際博覽館 | AWA-ES-16 Draft 02 End Stage | `/viewer/awe/end-stage/` |
 | **AsiaWorld Expo (Halls 6, 8 & 10)** 亞洲國際博覽館 | TH8400 End Stage | `/viewer/awe-halls/th8400/` |
 | | TH5600 End Stage (Halls 8 & 10) | `/viewer/awe-halls/th5600/` |
 
@@ -66,6 +66,17 @@ adds 1,316 flat-floor seats in thirteen Brown Gate (啡閘) blocks (aisles
 
 - [Centre-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_center_stage.pdf)
 - [End-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_end_stage.pdf)
+
+The AsiaWorld Expo Hall 1 model traces every enclosed seat cell of the
+AWA-ES-16 Draft 02 vector plan, including seats drawn as open outlines beside a
+neighbour, for 12,186 seats: 8,762 in Stands 1–17 and 3,424 on floor Blocks
+A–D. Block boundaries follow the plan's dash-dot dividers, so Blocks 8 and 10
+take the ends of the rear straight as well as their 45° corners. The official
+plan prints block names only; rows and seats follow the promoter ticket-map
+convention: stand rows A–M (lower tier) and N–Z (upper tier) from the arena
+outward, floor rows A–V from the stage, no I or O. Seat 1 is at the end
+nearest the previous block number, and floor seats start on the Blocks 1–7
+side.
 
 ## Known limitations
 
@@ -123,8 +134,10 @@ Venues are data modules under `src/venues/`:
 - Kai Tak Stadium seating plan — project source drawing in
   `misc/kts/stadium_seating_plan.pdf`.
 - Kai Tak Arena seating plans — project source drawings in `misc/kta/`.
-- AsiaWorld Expo (Hall 1 Arena) EDAN LUI 2023 end-stage plan — project source drawing in
-  `misc/awe_hall1/`.
+- AsiaWorld Expo (Hall 1 Arena) AWA-ES-16 Draft 02 end-stage plan —
+  [AsiaWorld-Expo](https://www.asiaworld-expo.com/en-us/planning/venues/asiaworld-arena/),
+  copied to `misc/awe_hall1/` with the EDAN LUI 2023 ticket map used for row
+  and seat numbering.
 - AsiaWorld Expo VIVA TH8400 and TH5600 end-stage plans — project source drawings in
   `misc/awe_halls/`.
 
