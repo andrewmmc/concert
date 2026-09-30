@@ -108,8 +108,8 @@ test('TH5600 models Hall 8 Blocks A-B and Hall 10 Blocks C-D', () => {
 test('TH5600 uses the exact PDF row domains', () => {
   assert.equal(aweHallsRowLabels('8A', 'th5600').length, 29);
   assert.equal(aweHallsRowLabels('8B', 'th5600').length, 17);
-  assert.equal(aweHallsRowLabels('10C', 'th5600').length, 22);
-  assert.equal(aweHallsRowLabels('10D', 'th5600').length, 10);
+  assert.equal(aweHallsRowLabels('10C', 'th5600').length, 18);
+  assert.equal(aweHallsRowLabels('10D', 'th5600').length, 14);
   assert.deepEqual(aweHallsRowLabels('8A', 'th5600').slice(-3), ['27', '28', '29']);
   assert.deepEqual(aweHallsRowLabels('8C', 'th5600'), []);
 });
@@ -132,15 +132,17 @@ test('TH5600 preserves the central gaps and Hall 10 riser widths', () => {
   assert.equal(aweHallsSeatNumbers('8B', 1, 'th5600').length, 60);
   assert.equal(aweHallsSeatNumbers('10C', 1, 'th5600').length, 56);
   assert.equal(aweHallsSeatNumbers('10C', 4, 'th5600').length, 68);
-  assert.equal(aweHallsSeatNumbers('10C', 19, 'th5600').length, 84);
+  assert.equal(aweHallsSeatNumbers('10C', 18, 'th5600').length, 68);
+  assert.equal(aweHallsSeatNumbers('10C', 19, 'th5600').length, 0);
   assert.equal(aweHallsSeatNumbers('10D', 1, 'th5600').length, 84);
+  assert.equal(aweHallsSeatNumbers('10D', 14, 'th5600').length, 84);
 });
 
 test('TH5600 matches all 5,600 individually drawn seats', () => {
   assert.deepEqual(
     Object.fromEntries(AWE_HALL_5600_SECTIONS.map((section) =>
       [section.id, aweHallsSectionTotal(section.id, 'th5600')])),
-    { '8A': 2216, '8B': 1020, '10C': 1524, '10D': 840 },
+    { '8A': 2216, '8B': 1020, '10C': 1188, '10D': 1176 },
   );
   assert.equal(aweHallsSeatTotal('th5600'), 5600);
   assert.equal(aweHallsPlacements('th5600').length, 5600);
@@ -161,4 +163,65 @@ test('TH5600 runs from its Hall 8 stage toward the Hall 10 riser', () => {
   assert.equal(first('8A').y, last('8A').y);
   assert.ok(last('10C').y > first('10C').y);
   assert.ok(first('10D').y > last('10C').y);
+});
+
+test('both layouts draw the same Hall 10 riser blocks', () => {
+  for (const block of ['10C', '10D']) {
+    const rows = (layout) => aweHallsRowLabels(block, layout)
+      .map((row) => aweHallsSeatNumbers(block, row, layout).length);
+    assert.deepEqual(rows('th5600'), rows('th8400'), block);
+  }
+  assert.deepEqual(
+    aweHallsRowLabels('10C').map((row) => aweHallsSeatNumbers('10C', row).length),
+    [...Array(3).fill(56), ...Array(15).fill(68)],
+  );
+  assert.deepEqual(
+    aweHallsRowLabels('10D').map((row) => aweHallsSeatNumbers('10D', row).length),
+    Array(14).fill(84),
+  );
+});
+
+test('seats Hall 10 rows on their printed riser platforms', () => {
+  const inches = (layout) => {
+    const placements = aweHallsPlacements(layout);
+    const platform = (section, row) =>
+      placements.find((placement) => placement.sec === section && placement.row === row).platform;
+    return [
+      ...aweHallsRowLabels('10C', layout).map((row) => platform('10C', Number(row))),
+      ...aweHallsRowLabels('10D', layout).map((row) => platform('10D', Number(row))),
+    ];
+  };
+  const expected = [
+    8, 8, 8, 16, 16, 16, 16, 24, 24, 24, 24, 32, 32, 32, 40, 40, 40, 40,
+    48, 48, 56, 56, 72, 72, 80, 80, 88, 88, 96, 96, 104, 104,
+  ];
+  assert.deepEqual(inches('th8400'), expected);
+  assert.deepEqual(inches('th5600'), expected);
+
+  const placements = aweHallsPlacements();
+  const first = (section, row) =>
+    placements.find((placement) => placement.sec === section && placement.row === row);
+  assert.ok(Math.abs(first('10D', 14).y - first('8A', 1).y - 104 * 0.0254) < 1e-9);
+  assert.ok(placements.filter((placement) => placement.hall === 8).every((placement) => placement.platform === 0));
+});
+
+test('places seats on the drawn half-metre seat grid and aisles', () => {
+  for (const layout of ['th8400', 'th5600']) {
+    const row = aweHallsPlacements(layout)
+      .filter((placement) => placement.sec === '8A' && placement.row === 29)
+      .sort((a, b) => a.seat - b.seat);
+    const gaps = row.slice(1).map((seat, index) => seat.x - row[index].x);
+    assert.ok(gaps.every((gap) => gap > 0), layout);
+    assert.ok(Math.abs(Math.min(...gaps) - 0.5) < 1e-9, layout);
+    assert.ok(Math.max(...gaps) > 1.5, layout);
+  }
+});
+
+test('keeps the stage and seats at the same drawn scale in both layouts', () => {
+  for (const layout of ['th8400', 'th5600']) {
+    const definition = AWE_HALL_LAYOUTS[layout];
+    const [x0, , x1] = definition.stage;
+    const stageWidth = (x1 - x0) * 0.5 / definition.seatPitch;
+    assert.ok(Math.abs(stageWidth - 16.8) < 0.2, layout);
+  }
 });
