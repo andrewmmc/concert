@@ -87,5 +87,5 @@ that existing warning as a build failure.
 ## Cursor Cloud specific instructions
 
 - Install with `npm ci`. Node.js 22 is already the expected runtime. `npm ci` may warn that `undici` wants Node >= 22.19; that warning does not fail install, `npm test`, `npm run check`, or `npm run build` on Node 22.14.
-- The dev server is `npm run dev -- --host 0.0.0.0 --port 4321` and serves http://localhost:4321/. A representative viewer route is `/viewer/hkc/center-stage/`. Seat search uses section, row, and seat (for example section `40`, row `21`, seat `87` on the Hong Kong Coliseum centre-stage plan).
+- Start the dev server bound for Cloud Agent use with `npm run dev -- --host 0.0.0.0 --port 4321`. It serves http://localhost:4321/. `/` renders the default Hong Kong Coliseum viewer; `/viewer/hkc/center-stage/` remains a valid explicit route. Seat search uses section, row, and seat (for example section `40`, row `21`, seat `87` on the Hong Kong Coliseum centre-stage plan).
 - `npm run check` is part of CI. Existing TypeScript hints are not errors.
