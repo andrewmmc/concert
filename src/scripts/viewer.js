@@ -78,6 +78,7 @@ export function initializeViewer() {
 
   const engine = createScene(canvas);
   const { camera, controls, flyTo, scene, THREE } = engine;
+  const overviewMaxPolarAngle = controls.maxPolarAngle;
   const modelGroup = new THREE.Group();
   scene.add(modelGroup);
 
@@ -96,6 +97,7 @@ export function initializeViewer() {
   let pointerX = 0;
   let pointerY = 0;
   let pointerType = 'mouse';
+  let pointerInside = false;
   let pointerStart = null;
   let mouseDirty = false;
   let picking = true;
@@ -164,6 +166,9 @@ export function initializeViewer() {
 
   function setViewMode(mode) {
     seatViewMode = mode;
+    // The overview's above-horizon limit otherwise lifts distant floor-seat
+    // views away from their requested eye position on every controls update.
+    controls.maxPolarAngle = mode === 'stage' ? Math.PI / 2 : overviewMaxPolarAngle;
     stageButton.classList.toggle('active', mode === 'stage');
     surroundingsButton.classList.toggle('active', mode === 'surroundings');
     controls.autoRotate = autoRotateInput.checked && !mode;
@@ -294,10 +299,11 @@ export function initializeViewer() {
     }
 
     const index = hit.instanceId;
-    if (index === hoveredId) return;
-    restoreSeat(hoveredId);
-    hoveredId = index;
-    setSeatColor(index, HOVER);
+    if (index !== hoveredId) {
+      restoreSeat(hoveredId);
+      hoveredId = index;
+      setSeatColor(index, index === pinnedId ? PIN : HOVER);
+    }
     const info = describePlacement(placements[index]);
     showTooltip(info.main, info.sub);
   }
@@ -314,6 +320,7 @@ export function initializeViewer() {
   }
 
   function updatePointer(event) {
+    pointerInside = true;
     const rect = canvas.getBoundingClientRect();
     mouseNDC.set(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -349,6 +356,8 @@ export function initializeViewer() {
   }
 
   function onPointerLeave() {
+    pointerInside = false;
+    mouseDirty = false;
     hideTooltip();
     restoreSeat(hoveredId);
     hoveredId = -1;
@@ -363,7 +372,7 @@ export function initializeViewer() {
       restoreSeat(hoveredId);
       hoveredId = -1;
     }
-    mouseDirty = true;
+    mouseDirty = pointerInside && pointerType === 'mouse';
   }
 
   root.querySelector('[data-picker="venue"]').addEventListener('change', (event) => {
