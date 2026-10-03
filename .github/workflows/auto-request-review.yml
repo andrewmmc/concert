@@ -1,0 +1,29 @@
+name: Request Andrew's review
+
+on:
+  pull_request_target:
+    types: [opened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  request-review:
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.login != 'andrewmmc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Only call GitHub's API; never check out or run pull request code.
+      - name: Request review from andrewmmc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --method POST \
+            "repos/$GH_REPO/pulls/$PR_NUMBER/requested_reviewers" \
+            --input - <<'JSON'
+          {"reviewers":["andrewmmc"]}
+          JSON
