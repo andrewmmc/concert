@@ -14,6 +14,9 @@ updates:
       minor-and-patch:
         patterns:
           - "*"
+        # Three.js 0.x minor releases can break viewer behavior; review separately.
+        exclude-patterns:
+          - "three"
         update-types:
           - "minor"
           - "patch"
@@ -28,5 +31,9 @@ updates:
       interval: "weekly"
     groups:
       github-actions:
+        patterns:
+          - "*"
+      actions-security:
+        applies-to: security-updates
         patterns:
           - "*"
