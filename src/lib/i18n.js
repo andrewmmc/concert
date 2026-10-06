@@ -214,6 +214,9 @@ export function translate(locale, key) {
   return messages[normalizeLocale(locale)][key] ?? messages.en[key] ?? key;
 }
 
+/**
+ * @param {{ id: string, label?: string, zh?: string, dims?: string } | null} [layout]
+ */
 export function getVenueText(locale, venue, layout = null) {
   if (normalizeLocale(locale) === ENGLISH) {
     return {
