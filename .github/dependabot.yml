@@ -5,8 +5,28 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # Astro packages must be upgraded together (including majors)
+      astro:
+        patterns:
+          - "astro"
+          - "@astrojs/*"
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
