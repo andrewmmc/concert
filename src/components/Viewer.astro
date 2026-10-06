@@ -4,7 +4,7 @@ import { venues } from '../venues/index.js';
 
 const { venue, layout } = Astro.props;
 const isComingSoon = (item: { id: string; comingSoon?: boolean }) => Boolean(item.comingSoon);
-const t = (key) => translate(ENGLISH, key);
+const t = (key: string) => translate(ENGLISH, key);
 const text = getVenueText(ENGLISH, venue, layout);
 const chineseText = getVenueText(TRADITIONAL_CHINESE, venue, layout);
 const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
@@ -56,7 +56,7 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
         <label>
           <span data-i18n="seatingLayout">{t('seatingLayout')}</span>
           <select class="picker" data-picker="layout" aria-label={t('seatingLayout')} data-i18n-aria-label="seatingLayout">
-            {venue.layouts.map((item) => {
+            {venue.layouts.map((item: (typeof venues)[number]['layouts'][number]) => {
               const optionText = getVenueText(ENGLISH, venue, item).layoutName;
               const optionChineseText = getVenueText(TRADITIONAL_CHINESE, venue, item).layoutName;
               return (
@@ -76,7 +76,7 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
       </div>
 
       <div class="legend">
-        {venue.sides.map((side, index) => (
+        {venue.sides.map((side: (typeof venues)[number]['sides'][number], index: number) => (
           <span class="chip">
             <i style={`background:${side.color}`}></i>
             <span data-en={text.sides[index]} data-zh-hk={chineseText.sides[index]}>{text.sides[index]}</span>
