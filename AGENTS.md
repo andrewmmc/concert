@@ -36,6 +36,11 @@ npm run preview   # serve the production build locally
 
 Use `npm ci` rather than `npm install` in CI.
 
+Use the npm version pinned in `package.json` (`packageManager`, currently
+`npm@11.21.0`) whenever `package-lock.json` changes. Older npm releases drop
+the `libc` fields from the lockfile. Install it with
+`npm install -g npm@11.21.0`, or prefix commands with `npx npm@11.21.0`.
+
 ## Coding conventions
 
 - Use JavaScript ES modules and preserve the repository's semicolon style.
