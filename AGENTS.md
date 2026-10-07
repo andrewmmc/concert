@@ -6,8 +6,8 @@ This repository contains an interactive 3D seating-plan viewer for Hong Kong
 concert venues. It uses Astro 5, Three.js, and native JavaScript ES modules.
 Keep changes focused and preserve the existing lightweight setup.
 
-The site is viewer-only: `/` renders the default venue (Hong Kong Coliseum).
-The former concert portal (guides, listings, venue pages) lives on the
+The site is viewer-focused: `/` is a venue picker with one card per registered
+venue linking to `/viewer/<venue>/<layout>/`. The former concert portal (guides, listings, venue pages) lives on the
 `portal` branch; do not reintroduce it on `master`. Check phone-width layouts
 (≤560px bottom sheet) when changing viewer UI.
 
@@ -87,5 +87,5 @@ that existing warning as a build failure.
 ## Cursor Cloud specific instructions
 
 - Install with `npm ci`. Node.js 22 is already the expected runtime. `npm ci` may warn that `undici` wants Node >= 22.19; that warning does not fail install, `npm test`, `npm run check`, or `npm run build` on Node 22.14.
-- Start the dev server bound for Cloud Agent use with `npm run dev -- --host 0.0.0.0 --port 4321`. It serves http://localhost:4321/. `/` renders the default Hong Kong Coliseum viewer; `/viewer/hkc/center-stage/` remains a valid explicit route. Seat search uses section, row, and seat (for example section `40`, row `21`, seat `87` on the Hong Kong Coliseum centre-stage plan).
+- Start the dev server bound for Cloud Agent use with `npm run dev -- --host 0.0.0.0 --port 4321`. It serves http://localhost:4321/. `/` renders the venue picker; `/viewer/hkc/center-stage/` opens the default Hong Kong Coliseum viewer. Seat search uses section, row, and seat (for example section `40`, row `21`, seat `87` on the Hong Kong Coliseum centre-stage plan).
 - `npm run check` is part of CI. Existing TypeScript hints are not errors.

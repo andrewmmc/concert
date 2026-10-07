@@ -12,6 +12,7 @@ const {
   venueId,
   layoutId,
 } = Astro.props;
+const isViewer = Boolean(venueId);
 
 const viewerLayouts = Object.fromEntries(venues.map((venue) => [
   venue.id,
@@ -61,10 +62,12 @@ const viewerLayouts = Object.fromEntries(venues.map((venue) => [
     data-title-en={title}
     data-title-zh-hk={titleZh}
   >
-    <a class="skip-link" href="#viewer-controls" data-i18n="skipToContent">Skip to seat controls</a>
+    {isViewer
+      ? <a class="skip-link" href="#viewer-controls" data-i18n="skipToContent">{translate(ENGLISH, 'skipToContent')}</a>
+      : <a class="skip-link" href="#venues" data-i18n="skipToVenues">{translate(ENGLISH, 'skipToVenues')}</a>}
     <div class="app-shell" id="top">
       <Header />
-      <main id="main-content" class="viewer-main">
+      <main id="main-content" class={isViewer ? 'viewer-main' : 'home-main'}>
         <slot />
       </main>
     </div>

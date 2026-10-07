@@ -6,13 +6,24 @@ import { legacyRedirects } from '../src/lib/redirects.js';
 import { isTap, sheetPeekHeight } from '../src/scripts/viewer.js';
 import { defaultVenue, resolveLayout, venues } from '../src/venues/index.js';
 
-test('the home page lands on the Hong Kong Coliseum viewer', async () => {
+test('the home page lists a card per venue linking to its viewer routes', async () => {
   const source = await readFile(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
 
   assert.equal(defaultVenue.id, 'hkc');
   assert.equal(resolveLayout(defaultVenue).id, 'center-stage');
-  assert.match(source, /const venue = defaultVenue;/);
-  assert.match(source, /<Viewer venue=\{venue\} layout=\{layout\} \/>/);
+  assert.doesNotMatch(source, /<Viewer /);
+  assert.match(source, /\{venues\.map\(\(venue, index\) =>/);
+  assert.match(source, /`\/viewer\/\$\{venueId\}\/\$\{layoutId\}\/`/);
+  assert.match(source, /href=\{viewerUrl\(venue\.id, venue\.defaultLayout\)\}/);
+  assert.match(source, /href=\{viewerUrl\(venue\.id, layout\.id\)\}/);
+});
+
+test('the home page scrolls inside the fixed app shell', async () => {
+  const css = await readFile(new URL('../src/app.css', import.meta.url), 'utf8');
+  const layout = await readFile(new URL('../src/layouts/BaseLayout.astro', import.meta.url), 'utf8');
+
+  assert.match(css, /\.home-main \{[^}]*overflow-y: auto;/);
+  assert.match(layout, /class=\{isViewer \? 'viewer-main' : 'home-main'\}/);
 });
 
 test('retired portal pages redirect into the viewer', () => {

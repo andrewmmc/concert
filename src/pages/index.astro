@@ -1,20 +1,61 @@
 ---
-import Viewer from '../components/Viewer.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { ENGLISH, TRADITIONAL_CHINESE, getVenueText, translate } from '../lib/i18n.js';
-import { defaultVenue, resolveLayout } from '../venues/index.js';
+import { venues } from '../venues/index.js';
 
-const venue = defaultVenue;
-const layout = resolveLayout(venue);
-const text = getVenueText(ENGLISH, venue, layout);
-const chineseText = getVenueText(TRADITIONAL_CHINESE, venue, layout);
+const t = (key: string) => translate(ENGLISH, key);
+const isComingSoon = (layout: { id: string; comingSoon?: boolean }) => Boolean(layout.comingSoon);
+const viewerUrl = (venueId: string, layoutId: string) => `/viewer/${venueId}/${layoutId}/`;
+const layoutTotal = venues.reduce((total, venue) => total + venue.layouts.filter((layout) => !isComingSoon(layout)).length, 0);
 ---
 
-<BaseLayout
-  venueId={venue.id}
-  layoutId={layout.id}
-  title={`${text.name} — ${translate(ENGLISH, 'siteName')}`}
-  titleZh={`${chineseText.name} — ${translate(TRADITIONAL_CHINESE, 'siteName')}`}
->
-  <Viewer venue={venue} layout={layout} />
+<BaseLayout>
+  <div class="home-page">
+    <section class="home-hero">
+      <div class="panel-kicker" data-i18n="homeKicker">{t('homeKicker')}</div>
+      <h1 data-i18n="homeTitle">{t('homeTitle')}</h1>
+      <p class="home-intro" data-i18n="homeIntro">{t('homeIntro')}</p>
+      <dl class="home-stats">
+        <div><dt data-i18n="venues">{t('venues')}</dt><dd>{venues.length}</dd></div>
+        <div><dt data-i18n="layouts">{t('layouts')}</dt><dd>{layoutTotal}</dd></div>
+      </dl>
+    </section>
+
+    <section class="venue-section" id="venues" aria-labelledby="venues-heading">
+      <h2 class="search-label" id="venues-heading" data-i18n="venues">{t('venues')}</h2>
+      <ul class="venue-grid">
+        {venues.map((venue, index) => {
+          const text = getVenueText(ENGLISH, venue);
+          const chineseText = getVenueText(TRADITIONAL_CHINESE, venue);
+          return (
+            <li class="venue-card">
+              <div class="venue-card-stripe" aria-hidden="true">
+                {venue.sides.map((side) => <i style={`background:${side.color}`}></i>)}
+              </div>
+              <div class="venue-card-body">
+                <span class="cap">{String(index + 1).padStart(2, '0')}</span>
+                <h3>
+                  <a class="venue-card-link" href={viewerUrl(venue.id, venue.defaultLayout)}>
+                    <span data-en={text.name} data-zh-hk={chineseText.name}>{text.name}</span>
+                  </a>
+                </h3>
+                <p class="seat-sub" data-en={text.subtitle} data-zh-hk={chineseText.subtitle}>{text.subtitle}</p>
+                <p class="venue-card-dims" data-en={text.dims} data-zh-hk={chineseText.dims}>{text.dims}</p>
+                <div class="venue-card-layouts" role="group" aria-label={t('seatingLayout')} data-i18n-aria-label="seatingLayout">
+                  {venue.layouts.map((layout) => {
+                    const name = getVenueText(ENGLISH, venue, layout).layoutName;
+                    const chineseName = getVenueText(TRADITIONAL_CHINESE, venue, layout).layoutName;
+                    return isComingSoon(layout)
+                      ? <span class="chip is-disabled" data-en={`${name} (${t('comingSoon')})`} data-zh-hk={`${chineseName} (${translate(TRADITIONAL_CHINESE, 'comingSoon')})`}>{name} ({t('comingSoon')})</span>
+                      : <a class="chip" href={viewerUrl(venue.id, layout.id)} data-en={name} data-zh-hk={chineseName}>{name}</a>;
+                  })}
+                </div>
+                <span class="venue-card-cta" aria-hidden="true"><span data-i18n="openViewer">{t('openViewer')}</span> →</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  </div>
 </BaseLayout>

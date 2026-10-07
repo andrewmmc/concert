@@ -16,7 +16,8 @@ for a specific seat, and fly the camera straight to it.
 - 🔗 Deep-linkable routes per venue and layout
 - 📱 Touch-friendly phone layout with a bottom-sheet control panel
 
-The home page (`/`) opens the Hong Kong Coliseum centre-stage model. The
+The home page (`/`) lists every venue as a card; pick one (or one of its
+layouts) to open the 3D seat view. The
 earlier concert portal (guides, listings and venue pages) lives on the
 [`portal`](https://github.com/andrewmmc/concert/tree/portal) branch.
 
