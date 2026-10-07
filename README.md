@@ -29,7 +29,7 @@ earlier concert portal (guides, listings and venue pages) lives on the
 | **Queen Elizabeth Stadium** 伊利沙伯體育館 | Five arena layouts | `/viewer/qes/end-stage/` |
 | **Kai Tak Arena** 啟德體藝館 | End Stage 正面舞台 | `/viewer/kta/end-stage/` |
 | **Kai Tak Stadium** 啟德主場館 | Fixed stadium seating plan | `/viewer/kts/stadium/` |
-| **AsiaWorld Expo (Hall 1 Arena)** 亞洲國際博覽館 | AWA-ES-16 Draft 02 End Stage | `/viewer/awe/end-stage/` |
+| **AsiaWorld Expo (Hall 1 Arena)** 亞洲國際博覽館 | AWA-ES-22297-23 Rev4 End Stage | `/viewer/awe/end-stage/` |
 | **AsiaWorld Expo (Halls 6, 8 & 10)** 亞洲國際博覽館 | TH8400 End Stage | `/viewer/awe-halls/th8400/` |
 | | TH5600 End Stage (Halls 8 & 10) | `/viewer/awe-halls/th5600/` |
 
@@ -72,16 +72,18 @@ adds 1,316 flat-floor seats in thirteen Brown Gate (啡閘) blocks (aisles
 - [Centre-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_center_stage.pdf)
 - [End-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_end_stage.pdf)
 
-The AsiaWorld Expo Hall 1 model traces every enclosed seat cell of the
-AWA-ES-16 Draft 02 vector plan, including seats drawn as open outlines beside a
-neighbour, for 12,186 seats: 8,762 in Stands 1–17 and 3,424 on floor Blocks
-A–D. Block boundaries follow the plan's dash-dot dividers, so Blocks 8 and 10
-take the ends of the rear straight as well as their 45° corners. The official
-plan prints block names only; rows and seats follow the promoter ticket-map
-convention: stand rows A–M (lower tier) and N–Z (upper tier) from the arena
-outward, floor rows A–V from the stage, no I or O. Seat 1 is at the end
-nearest the previous block number, and floor seats start on the Blocks 1–7
-side.
+The AsiaWorld Expo Hall 1 model follows the MIRROR Solo Concert 2023
+AWA-ES-22297-23 Rev4 drawing: 7,122 stand seats (3,936 upper and 3,186 lower)
+and 2,538 floor seats (A: 918, B: 1,080, C: 540), for a net capacity of
+9,660. Four wheelchair bays and four helper seats on two raised Level 1
+platforms bring gross capacity to 9,668. Grey unsold cells are excluded;
+Blocks 1, 17 and D are empty. Row letters, explicit seat numbers, stair gaps
+and corner bends follow the drawing. Stand rows are A–M and N–Z, without I
+or O; Block 9's lower tier has only J–M. Floor A runs AA, AB, AC, then A–Z
+from the stage; B restarts at A through V and C at A through K. Floor A omits
+seats 18–37 beside the catwalk. Accessible positions are searchable as block
+WC, row L1, numbers 01–04 and 07–10. The main stage, catwalk and LED substage
+follow the plan footprint; stand rise and the roof remain schematic.
 
 The AsiaWorld Expo Halls 6, 8 & 10 layouts trace every row, bank and stage
 from the VIVA TH8400 and TH5600 drawings at a 0.5 m seat pitch. Both drawings
@@ -148,9 +150,8 @@ Venues are data modules under `src/venues/`:
 - Kai Tak Stadium seating plan — project source drawing in
   `misc/kts/stadium_seating_plan.pdf`.
 - Kai Tak Arena seating plans — project source drawings in `misc/kta/`.
-- AsiaWorld Expo (Hall 1 Arena) AWA-ES-16 Draft 02 end-stage plan —
-  [AsiaWorld-Expo](https://www.asiaworld-expo.com/en-us/planning/venues/asiaworld-arena/),
-  copied to `misc/awe_hall1/` with the EDAN LUI 2023 ticket map used for row
-  and seat numbering.
+- AsiaWorld Expo Hall 1 MIRROR Solo Concert 2023 AWA-ES-22297-23 Rev4 —
+  user-supplied source drawing, `misc/awe_hall1/AWA-ES-22297-23-Rev4.pdf`.
+  The older Draft 02 drawing remains in the archive but is not used by the model.
 - AsiaWorld Expo VIVA TH8400 and TH5600 end-stage plans — project source drawings in
   `misc/awe_halls/`.

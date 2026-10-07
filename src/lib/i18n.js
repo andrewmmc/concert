@@ -116,10 +116,10 @@ const zhVenueText = {
   },
   awe: {
     name: '亞洲國際博覽館（1 號展館）',
-    subtitle: '1 號展館 AWA-ES-16 Draft 02 正面舞台座位表',
-    dims: '看台 1–17 及場地 A–D 區 · 官方座位表座位',
+    subtitle: '1 號展館 AWA-ES-22297-23 Rev4 · MIRROR 2023 演唱會',
+    dims: '9,660 個座位及 8 個輪椅／陪同者席位 · 共 9,668 個席位',
     roofLabel: '展館上蓋結構',
-    sides: ['座位區'],
+    sides: ['座位區', '輪椅／陪同者席位'],
   },
   'awe-halls': {
     name: '亞洲國際博覽館（6、8 及 10 號展館）',
@@ -163,6 +163,7 @@ const zhKnownText = {
   'Upper Level': '上層看台',
   'Wheelchair / companion position': '輪椅／陪同者席位',
   'Wheelchair position': '輪椅席位',
+  'Companion position': '陪同者席位',
   'Hall 8 floor': '8 號展館地面座位',
   'Hall 10 riser': '10 號展館梯級座位',
   'Seating': '座位區',
