@@ -1,10 +1,10 @@
 // AsiaWorld Expo Hall 1 — MIRROR 2023, AWA-ES-22297-23 Rev4.
-// Seat identities and row labels are printed on the source drawing. Grey
-// unsold cells are excluded; accessible positions are separate from net seats.
+// Seat identities follow the source drawing, with estimated Block 9 rows A-H
+// restored at the user's request. Wheelchair/helper positions are omitted.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addGround, createSeatInstances, labelTexture } from '../scene.js';
-import { AWE_PDF_ROWS, AWE_PDF_SEAT_TOTAL, AWE_PDF_GROSS_TOTAL } from './awe-seat-data.js';
+import { AWE_PDF_ROWS } from './awe-seat-data.js';
 
 export const AWE_STAND_ROWS = [
   'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M',
@@ -13,7 +13,18 @@ export const AWE_STAND_ROWS = [
 export const AWE_FLOOR_ROWS = ['AA', 'AB', 'AC', ...AWE_STAND_ROWS];
 const LOWER_TIER_ROWS = 12;
 const SEATING = { name: 'Seating', color: '#ff999a' };
-const ACCESSIBLE = { name: 'Wheelchair / companion position', color: '#79c96b' };
+// Extend row J toward the arena at the lower tier's 11.33 pt row pitch.
+// Keep its 34 seats (2-35), three banks, and aisle gaps. These eight rows are
+// estimates, kept separate from the unchanged extraction of numbered PDF seats.
+const BLOCK_9_ROWS = {
+  ...Object.fromEntries(AWE_STAND_ROWS.slice(0, 8).map((row, index) => [
+    row,
+    AWE_PDF_ROWS['9'].J.map(([seat, x, y, yaw]) => [
+      seat, x, Number((y + (8 - index) * 11.33).toFixed(1)), yaw,
+    ]),
+  ])),
+  ...AWE_PDF_ROWS['9'],
+};
 
 export const AWE_STAND_BLOCKS = Array.from({ length: 17 }, (_, index) => ({
   id: index + 1,
@@ -48,37 +59,17 @@ export const AWE_STAGE = pdfRect({ x0: 505.56, y0: 1692.6, x1: 1212.6, y1: 1877.
 export const AWE_SUBSTAGE = pdfRect({ x0: 699.36, y0: 1062.36, x1: 1018.8, y1: 1136.64 });
 export const AWE_CATWALK = pdfRect({ x0: 842.28, y0: 1136.64, x1: 876, y1: 1692.6 });
 
-// The plan shows two Level 1 platforms on the right, each raised 275 mm.
-// 02/03/08/09 are wheelchair bays; 01/04/07/10 are the smaller helper seats.
-const ACCESSIBLE_Y = 0.55 + 23 * 0.29 + 0.75 + 0.275;
-export const AWE_ACCESSIBLE_POSITIONS = [
-  { seat: 1, point: [1415.4, 1140.9], wheelchair: false },
-  { seat: 2, point: [1416.42, 1131.66], wheelchair: true },
-  { seat: 3, point: [1416.42, 1119.72], wheelchair: true },
-  { seat: 4, point: [1415.4, 1110.42], wheelchair: false },
-  { seat: 7, point: [1415.4, 924.24], wheelchair: false },
-  { seat: 8, point: [1416.42, 914.94], wheelchair: true },
-  { seat: 9, point: [1416.42, 903.06], wheelchair: true },
-  { seat: 10, point: [1415.4, 893.82], wheelchair: false },
-];
-export const AWE_ACCESSIBLE_PLATFORMS = [
-  pdfRect({ x0: 1406.76, y0: 1062.96, x1: 1442.4, y1: 1146.12 }),
-  pdfRect({ x0: 1406.76, y0: 846.36, x1: 1442.4, y1: 929.52 }),
-];
-
 function blockRows(id) {
-  return AWE_PDF_ROWS[String(id).toUpperCase()] || {};
+  const key = String(id).toUpperCase();
+  return key === '9' ? BLOCK_9_ROWS : AWE_PDF_ROWS[key] || {};
 }
 
 export function aweRowLabels(id) {
-  return String(id).toUpperCase() === 'WC' ? ['L1'] : Object.keys(blockRows(id));
+  return Object.keys(blockRows(id));
 }
 
 export function aweSeatNumbers(id, row) {
   const label = String(row).toUpperCase();
-  if (String(id).toUpperCase() === 'WC') {
-    return label === 'L1' ? AWE_ACCESSIBLE_POSITIONS.map(({ seat }) => seat) : [];
-  }
   return (blockRows(id)[label] || []).map(([seat]) => seat);
 }
 
@@ -87,14 +78,12 @@ export function aweSeatExists(id, row, seat) {
 }
 
 export function aweBlockTotal(id) {
-  if (String(id).toUpperCase() === 'WC') return AWE_ACCESSIBLE_POSITIONS.length;
   return Object.values(blockRows(id)).reduce((total, seats) => total + seats.length, 0);
 }
 
-// Net capacity by default, matching the capacity table; optionally include WC.
-export function aweSeatTotal({ includeAccessible = false } = {}) {
-  const net = Object.keys(AWE_PDF_ROWS).reduce((total, id) => total + aweBlockTotal(id), 0);
-  return net + (includeAccessible ? AWE_ACCESSIBLE_POSITIONS.length : 0);
+// Model total includes the 272 estimated Block 9 seats.
+export function aweSeatTotal() {
+  return Object.keys(AWE_PDF_ROWS).reduce((total, id) => total + aweBlockTotal(id), 0);
 }
 
 export function awePlacements() {
@@ -109,18 +98,11 @@ export function awePlacements() {
         placements.push({
           ...pdfPoint([px, py]), y, yaw: direction * Math.PI / 4,
           sec: block.id, row, seat,
+          estimated: block.id === 9 && rowIndex < 8,
           tier: stand ? (upper ? 'Upper Tier' : 'Lower Tier') : 'Arena Floor',
           color: SEATING.color, alt: rowIndex % 2, widthScale: 0.72,
         });
       }
-    });
-  }
-  for (const { seat, point, wheelchair } of AWE_ACCESSIBLE_POSITIONS) {
-    placements.push({
-      ...pdfPoint(point), y: ACCESSIBLE_Y, yaw: 0,
-      sec: 'WC', row: 'L1', seat, wheelchair,
-      tier: wheelchair ? 'Wheelchair position' : 'Companion position',
-      color: ACCESSIBLE.color, alt: 0, widthScale: wheelchair ? 1.4 : 0.72,
     });
   }
   return placements;
@@ -144,39 +126,19 @@ function addStage(scene) {
   return stage;
 }
 
-function addPlatforms(scene) {
-  return AWE_ACCESSIBLE_PLATFORMS.map((rect, index) => {
-    const platform = new THREE.Mesh(
-      new THREE.BoxGeometry(rect.depth, 0.275, rect.width),
-      new THREE.MeshStandardMaterial({ color: 0x426b43, roughness: 0.85 }),
-    );
-    platform.position.set(rect.x, ACCESSIBLE_Y - 0.275 / 2, rect.z);
-    platform.userData = {
-      wp: index + 1,
-      main: 'Wheelchair / companion position',
-      sub: 'Level 1 · 2 wheelchair bays and 2 helper seats · raised platform',
-    };
-    scene.add(platform);
-    return platform;
-  });
-}
-
 function addLabels(scene, placements) {
   const group = new THREE.Group();
-  for (const block of [...AWE_STAND_BLOCKS, ...AWE_FLOOR_BLOCKS, { id: 'WC' }]) {
+  for (const block of [...AWE_STAND_BLOCKS, ...AWE_FLOOR_BLOCKS]) {
     const seats = placements.filter((placement) => placement.sec === block.id);
     if (!seats.length) continue;
     const stand = typeof block.id === 'number';
-    const accessible = block.id === 'WC';
     const x = seats.reduce((sum, seat) => sum + seat.x, 0) / seats.length;
     const z = seats.reduce((sum, seat) => sum + seat.z, 0) / seats.length;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: labelTexture(accessible ? 'WC' : `BLOCK ${block.id}`,
-        accessible ? 'LEVEL 1' : stand ? 'STAND' : 'FLOOR',
-        accessible ? ACCESSIBLE.color : SEATING.color),
+      map: labelTexture(`BLOCK ${block.id}`, stand ? 'STAND' : 'FLOOR', SEATING.color),
       transparent: true, depthTest: false,
     }));
-    sprite.position.set(x, stand || accessible ? 10.2 : 2.8, z);
+    sprite.position.set(x, stand ? 10.2 : 2.8, z);
     sprite.scale.set(5.6, 2.8, 1);
     group.add(sprite);
   }
@@ -189,12 +151,12 @@ export const awe = {
   name: 'AsiaWorld Expo (Hall 1 Arena)',
   zh: '亞洲國際博覽館',
   subtitle: 'Hall 1 AWA-ES-22297-23 Rev4 · MIRROR Solo Concert 2023',
-  dims: `${AWE_PDF_SEAT_TOTAL.toLocaleString()} seats + 8 wheelchair/helper spaces · ${AWE_PDF_GROSS_TOTAL.toLocaleString()} total`,
+  dims: `${aweSeatTotal().toLocaleString()} seats · Block 9 rows A-H estimated`,
   roofLabel: 'Arena roof structure',
   defaultCamera: { position: [0, 132, 48], target: [0, 3, 0] },
   defaultLayout: 'end-stage',
   layouts: [{ id: 'end-stage', label: 'End Stage', zh: '正面舞台' }],
-  sides: [SEATING, ACCESSIBLE],
+  sides: [SEATING],
 
   build({ scene }) {
     const hall = pdfRect(HALL_PDF);
@@ -215,20 +177,9 @@ export const awe = {
       ],
       shade: (placement) => (placement.y < 0.2 ? 0.92 : 0.8),
     });
-    // Flatten wheelchair instances into bay markers, preserving search/picking
-    // and highlighting through the same instance index as all other positions.
-    const matrix = new THREE.Matrix4();
-    placements.forEach((placement, index) => {
-      if (!placement.wheelchair) return;
-      seats.getMatrixAt(index, matrix);
-      matrix.scale(new THREE.Vector3(1, 0.04, 2.8));
-      seats.setMatrixAt(index, matrix);
-    });
-    seats.instanceMatrix.needsUpdate = true;
     scene.add(seats);
 
     const stage = addStage(scene);
-    const wpMeshes = addPlatforms(scene);
     const labelGroup = addLabels(scene, placements);
     const roofGroup = new THREE.Group();
     const roof = new THREE.Mesh(
@@ -243,6 +194,6 @@ export const awe = {
       main: `Block ${placement.sec} · Row ${placement.row} · Seat ${placement.seat}`,
       sub: `${placement.tier} — AsiaWorld Expo (Hall 1 Arena)`,
     });
-    return { placements, seats, baseColors, seatIndex, wpMeshes, stage, roofGroup, labelGroup, describe };
+    return { placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, describe };
   },
 };

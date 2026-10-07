@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
-  AWE_ACCESSIBLE_PLATFORMS, AWE_CATWALK, AWE_FLOOR_BLOCKS, AWE_FLOOR_ROWS,
+  AWE_CATWALK, AWE_FLOOR_BLOCKS, AWE_FLOOR_ROWS,
   AWE_STAGE, AWE_STAND_BLOCKS, AWE_STAND_ROWS, AWE_SUBSTAGE,
   awe, aweBlockTotal, awePlacements, aweRowLabels, aweSeatExists, aweSeatNumbers, aweSeatTotal,
 } from '../src/venues/awe.js';
 import {
   AWE_PDF_ROWS, AWE_PDF_STAND_TOTAL, AWE_PDF_FLOOR_TOTAL,
-  AWE_PDF_SEAT_TOTAL, AWE_PDF_ACCESSIBLE_TOTAL, AWE_PDF_GROSS_TOTAL,
+  AWE_PDF_SEAT_TOTAL,
 } from '../src/venues/awe-seat-data.js';
 import { getVenue, resolveLayout } from '../src/venues/index.js';
 import { getVenueText, TRADITIONAL_CHINESE } from '../src/lib/i18n.js';
@@ -31,22 +31,24 @@ test('Rev4 remains registered at the canonical end-stage route in both languages
   assert.equal(resolveLayout(awe, 'end-stage').id, 'end-stage');
   assert.equal(resolveLayout(awe, 'unknown').id, 'end-stage');
   assert.match(awe.subtitle, /AWA-ES-22297-23 Rev4/);
-  assert.match(awe.dims, /9,660.*9,668/);
+  assert.match(awe.dims, /9,932.*A-H estimated/);
   const localized = getVenueText(TRADITIONAL_CHINESE, awe, resolveLayout(awe, 'end-stage'));
   assert.match(localized.subtitle, /AWA-ES-22297-23 Rev4/);
-  assert.match(localized.dims, /9,660.*9,668/);
+  assert.match(localized.dims, /9,932.*A–H.*估算/);
+  assert.deepEqual(localized.sides, ['座位區']);
 });
 
-test('each stand block and tier matches the printed capacity table', () => {
+test('stand capacity matches the PDF plus the requested Block 9 infill', () => {
   assert.deepEqual(AWE_STAND_BLOCKS.map(({ id }) => id), range(1, 17));
   for (const [index, [upper, lower]] of CAPACITY.entries()) {
     const seats = byBlock(index + 1);
+    const estimated = index === 8 ? 272 : 0;
     assert.equal(seats.filter((p) => p.tier === 'Upper Tier').length, upper, `Block ${index + 1} upper`);
-    assert.equal(seats.filter((p) => p.tier === 'Lower Tier').length, lower, `Block ${index + 1} lower`);
-    assert.equal(aweBlockTotal(index + 1), upper + lower);
+    assert.equal(seats.filter((p) => p.tier === 'Lower Tier').length, lower + estimated, `Block ${index + 1} lower`);
+    assert.equal(aweBlockTotal(index + 1), upper + lower + estimated);
   }
   assert.equal(placements.filter((p) => p.tier === 'Upper Tier').length, 3936);
-  assert.equal(placements.filter((p) => p.tier === 'Lower Tier').length, 3186);
+  assert.equal(placements.filter((p) => p.tier === 'Lower Tier').length, 3458);
   assert.equal(AWE_PDF_STAND_TOTAL, 7122);
 });
 
@@ -71,15 +73,19 @@ test('floor rows restart by block and retain the unusual AA/AB/AC stage-side ord
   assert.ok(mean(byBlock('B'), 'x') > mean(byBlock('C'), 'x'));
 });
 
-test('excludes grey unsold blocks and the eight unsold lower rows of Block 9', () => {
+test('keeps other unsold blocks empty while restoring Block 9 from row A', () => {
   for (const id of [1, 17, 'D', 'missing']) {
     assert.deepEqual(aweRowLabels(id), []);
     assert.deepEqual(aweSeatNumbers(id, 'A'), []);
     assert.equal(aweBlockTotal(id), 0);
     assert.equal(aweSeatExists(id, 'A', 1), false);
   }
-  assert.deepEqual(aweRowLabels(9), AWE_STAND_ROWS.slice(8));
-  for (const row of AWE_STAND_ROWS.slice(0, 8)) assert.deepEqual(aweSeatNumbers(9, row), []);
+  assert.deepEqual(aweRowLabels(9), AWE_STAND_ROWS);
+  for (const row of AWE_STAND_ROWS.slice(0, 8)) {
+    assert.deepEqual(aweSeatNumbers(9, row), range(2, 35));
+    assert.equal(aweSeatExists(9, row, 1), false);
+    assert.equal(aweSeatExists(9, row, 36), false);
+  }
   for (const row of ['J', 'K', 'L', 'M']) assert.deepEqual(aweSeatNumbers(9, row), range(2, 35));
 });
 
@@ -122,15 +128,13 @@ test('retains corner end seats on their printed rows with appropriate facing', (
   }
 });
 
-test('counts accessible positions separately from net capacity with unique identities and coordinates', () => {
-  assert.equal(aweSeatTotal(), 9660);
-  assert.equal(aweSeatTotal({ includeAccessible: true }), 9668);
+test('counts the infill once with unique identities and coordinates', () => {
+  assert.equal(aweSeatTotal(), 9932);
   assert.equal(AWE_PDF_SEAT_TOTAL, 9660);
-  assert.equal(AWE_PDF_ACCESSIBLE_TOTAL, 8);
-  assert.equal(AWE_PDF_GROSS_TOTAL, 9668);
-  assert.equal(placements.length, 9668);
-  assert.equal(new Set(placements.map(({ sec, row, seat }) => `${sec}-${row}-${seat}`)).size, 9668);
-  assert.equal(new Set(placements.map(({ x, z }) => `${x.toFixed(3)},${z.toFixed(3)}`)).size, 9668);
+  assert.equal(placements.filter((p) => p.estimated).length, 272);
+  assert.equal(placements.length, 9932);
+  assert.equal(new Set(placements.map(({ sec, row, seat }) => `${sec}-${row}-${seat}`)).size, 9932);
+  assert.equal(new Set(placements.map(({ x, z }) => `${x.toFixed(3)},${z.toFixed(3)}`)).size, 9932);
   for (const p of placements) {
     assert.ok([p.x, p.y, p.z, p.yaw, p.widthScale].every(Number.isFinite));
     assert.equal(aweSeatExists(p.sec, p.row, p.seat), true);
@@ -140,22 +144,39 @@ test('counts accessible positions separately from net capacity with unique ident
   }
 });
 
-test('models four wheelchair bays and four helper seats on two raised right-side platforms', () => {
-  const accessible = byBlock('WC');
-  assert.deepEqual(aweRowLabels('wc'), ['L1']);
-  assert.deepEqual(aweSeatNumbers('WC', 'L1'), [1, 2, 3, 4, 7, 8, 9, 10]);
-  assert.equal(aweBlockTotal('WC'), 8);
-  assert.equal(aweSeatExists('WC', 'L1', 5), false);
-  assert.equal(aweSeatExists('WC', 'L1', 6), false);
-  assert.deepEqual(aweSeatNumbers('WC', 'A'), []);
-  assert.deepEqual(accessible.filter((p) => p.wheelchair).map((p) => p.seat), [2, 3, 8, 9]);
-  assert.ok(accessible.every((p) => p.z < at(5, 'Z', 1).z && p.yaw === 0));
-  assert.ok(accessible.every((p) => Math.abs(p.y - at(5, 'Z', 1).y - 0.275) < 1e-8));
-  for (const platform of AWE_ACCESSIBLE_PLATFORMS) {
-    const positions = accessible.filter((p) => inside(p, platform));
-    assert.equal(positions.length, 4);
-    assert.equal(positions.filter((p) => p.wheelchair).length, 2);
+test('restored Block 9 rows preserve bank gaps, facing, and lower-tier rise', () => {
+  const rows = AWE_STAND_ROWS.slice(0, 9);
+  assert.equal(aweBlockTotal(9), 768);
+  for (let index = 0; index < rows.length - 1; index++) {
+    const row = rows[index];
+    for (const seat of range(2, 35)) {
+      const p = at(9, row, seat);
+      const next = at(9, rows[index + 1], seat);
+      assert.equal(p.estimated, true);
+      assert.equal(p.tier, 'Lower Tier');
+      assert.equal(p.yaw, Math.PI / 2);
+      assert.equal(p.z, at(9, 'J', seat).z);
+      assert.ok(Math.abs(p.x - next.x - 11.33 * 0.053) < 0.006);
+      assert.ok(Math.abs(next.y - p.y - 0.29) < 1e-8);
+    }
   }
+  assert.equal(at(9, 'J', 2).estimated, false);
+  assert.equal(at(9, 'A', 2).y, 0.55);
+  assert.ok(at(9, 'A', 2).x > at(9, 'J', 2).x);
+  const row = byBlock(9).filter((p) => p.row === 'A');
+  const gaps = row.slice(1).map((p, i) => Math.abs(p.z - row[i].z));
+  assert.equal(gaps.filter((gap) => gap > Math.min(...gaps) * 2).length, 2);
+  // The PDF extraction itself is not relabelled as estimated source data.
+  assert.deepEqual(Object.keys(AWE_PDF_ROWS['9']), AWE_STAND_ROWS.slice(8));
+});
+
+test('omits wheelchair/helper positions and their legend from Hall 1', () => {
+  assert.deepEqual(byBlock('WC'), []);
+  assert.deepEqual(aweRowLabels('wc'), []);
+  assert.deepEqual(aweSeatNumbers('WC', 'L1'), []);
+  assert.equal(aweBlockTotal('WC'), 0);
+  assert.equal(aweSeatExists('WC', 'L1', 2), false);
+  assert.deepEqual(awe.sides, [{ name: 'Seating', color: '#ff999a' }]);
 });
 
 test('keeps numbering, tier rise, and inward facing aligned with the plan', () => {
@@ -203,7 +224,7 @@ test('the plan-aligned default camera frames all positions and the stage', () =>
   assert.ok(right.y > left.y);
 });
 
-test('builds searchable accessible markers, finite labels, and one pickable stage mesh without WebGL', (t) => {
+test('builds searchable infill seats, finite labels, and one pickable stage mesh without WebGL', (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {
     configurable: true, value: { createElement: () => ({ getContext: () => ({ fillText() {} }) }) },
@@ -214,19 +235,14 @@ test('builds searchable accessible markers, finite labels, and one pickable stag
   });
   const scene = new THREE.Scene();
   const model = awe.build({ scene });
-  assert.equal(model.seats.count, 9668);
-  assert.equal(model.seatIndex.size, 9668);
-  assert.equal(model.labelGroup.children.length, 19);
-  assert.equal(model.wpMeshes.length, 2);
+  assert.equal(model.seats.count, 9932);
+  assert.equal(model.seatIndex.size, 9932);
+  assert.equal(model.labelGroup.children.length, 18);
+  assert.equal(model.wpMeshes.length, 0);
   assert.ok(model.stage.isMesh);
-  const matrix = new THREE.Matrix4();
-  const scale = new THREE.Vector3();
-  for (const p of byBlock('WC')) {
-    const id = model.seatIndex.get(`WC-L1-${p.seat}`);
-    model.seats.getMatrixAt(id, matrix);
-    scale.setFromMatrixScale(matrix);
-    assert.ok(p.wheelchair ? scale.y < 0.05 : scale.y === 1);
-  }
+  assert.ok(model.seatIndex.has('9-A-2'));
+  assert.ok(model.seatIndex.has('9-H-35'));
+  assert.equal(model.seatIndex.has('WC-L1-2'), false);
   scene.traverse((object) => {
     assert.ok(object.position.toArray().every(Number.isFinite));
     if (object.geometry) {

@@ -72,18 +72,19 @@ adds 1,316 flat-floor seats in thirteen Brown Gate (啡閘) blocks (aisles
 - [Centre-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_center_stage.pdf)
 - [End-stage seating plan (PDF)](https://www.lcsd.gov.hk/en/hkc/common/form/hkc_end_stage.pdf)
 
-The AsiaWorld Expo Hall 1 model follows the MIRROR Solo Concert 2023
-AWA-ES-22297-23 Rev4 drawing: 7,122 stand seats (3,936 upper and 3,186 lower)
-and 2,538 floor seats (A: 918, B: 1,080, C: 540), for a net capacity of
-9,660. Four wheelchair bays and four helper seats on two raised Level 1
-platforms bring gross capacity to 9,668. Grey unsold cells are excluded;
-Blocks 1, 17 and D are empty. Row letters, explicit seat numbers, stair gaps
-and corner bends follow the drawing. Stand rows are A–M and N–Z, without I
-or O; Block 9's lower tier has only J–M. Floor A runs AA, AB, AC, then A–Z
-from the stage; B restarts at A through V and C at A through K. Floor A omits
-seats 18–37 beside the catwalk. Accessible positions are searchable as block
-WC, row L1, numbers 01–04 and 07–10. The main stage, catwalk and LED substage
-follow the plan footprint; stand rise and the roof remain schematic.
+The AsiaWorld Expo Hall 1 model uses the MIRROR Solo Concert 2023
+AWA-ES-22297-23 Rev4 drawing as its base, with Block 9 rows A–H restored by
+estimate and wheelchair/helper positions omitted. Each restored row continues
+row J's 34 seats (numbers 2–35), three seating banks and aisle gaps at an
+11.33 pt row pitch. These 272 estimated seats bring the model to 9,932 seats:
+7,394 stand seats (3,936 upper and 3,458 lower) and 2,538 floor seats
+(A: 918, B: 1,080, C: 540). The original extracted data remains separate and
+contains the PDF's 9,660 numbered seats. Other grey unsold cells are excluded;
+Blocks 1, 17 and D are empty. Stand rows are A–M and N–Z, without I or O.
+Floor A runs AA, AB, AC, then A–Z from the stage; B restarts at A through V
+and C at A through K. Floor A omits seats 18–37 beside the catwalk. The main
+stage, catwalk and LED substage follow the plan footprint; stand rise and
+the roof remain schematic.
 
 The AsiaWorld Expo Halls 6, 8 & 10 layouts trace every row, bank and stage
 from the VIVA TH8400 and TH5600 drawings at a 0.5 m seat pitch. Both drawings
