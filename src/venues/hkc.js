@@ -11,7 +11,9 @@
 //   · seat numbers span 81-98: seats 90-98 of a gate lie in the block before
 //     its aisle and seats 81-89 in the block after it
 import * as THREE from 'three';
-import { addGround, addOutline, createSeatInstances, makeRingR, ringStripGeo } from '../scene.js';
+import {
+  addGround, addOutline, ceilingFade, createBoxInstances, createSeatInstances, makeRingR, ringStripGeo,
+} from '../scene.js';
 
 const DEG = Math.PI / 180;
 // Ten aisles per gate colour, 9° apart in the radial upper tier; each
@@ -487,6 +489,47 @@ export function hkcStandPlacements(layout = 'center-stage') {
   return placements;
 }
 
+const tierOfRow = (row) => (row <= 13 ? TIER.lower : row <= 15 ? TIER.prom : row <= 20 ? TIER.upperInner : TIER.upperOuter);
+const LAST_TIER_ROWS = new Set([13, 15, 20, 39]);
+
+// Concrete aisle stairs: wherever an aisle's gate has seats in a row, a tread
+// runs along the aisle line, with a half-step on its back half up to the
+// next row of the same tier.
+export function hkcAisleSteps(layout = 'center-stage') {
+  const steps = [];
+  for (let aisle = 40; aisle <= 79; aisle++) {
+    for (let row = 1; row <= 39; row++) {
+      let used = false;
+      for (let seat = 81; seat <= 98 && !used; seat++) used = seatExistsOnPlan(aisle, row, seat, layout);
+      if (!used) continue;
+      const { S, y } = rowGeo(row - 1);
+      const { dr, dy } = tierOfRow(row);
+      const t = row > 20 ? radialAisleAngle(aisle) : parallelAisleAngle(aisle, S);
+      steps.push({ aisle, row, t, S, y, dr, halfStep: LAST_TIER_ROWS.has(row) ? 0 : dy / 2 });
+    }
+  }
+  return steps;
+}
+
+// Rows 16-18 of the inner upper blocks after aisles base+2, base+4 and
+// base+6 are vomitory tunnels opening onto the promenade.
+export const VOMITORIES = [0, 1, 2, 3].flatMap((side) => [2, 4, 6].map((offset) => {
+  const low = 40 + side * 10 + offset;
+  return { low, high: low + 1, rows: [16, 18] };
+}));
+
+// Interior fit-out after the 2008-09 renovation: four seat colour zones,
+// LED displays (6.72 m × 3.84 m) at the four corners and a double-layer
+// steel space-frame roof clearing the arena by 23 m.
+export const INTERIOR = {
+  ceilingY: 23,
+  deckY: 25,
+  frameGrid: 5,
+  girderEvery: 3,
+  screen: { w: 6.72, h: 3.84, y: 21.4 },
+  cornerAngles: SIDE_CENTERS.map((center) => center + 45 * DEG),
+};
+
 export const hkc = {
   id: 'hkc',
   name: 'Hong Kong Coliseum',
@@ -511,10 +554,10 @@ export const hkc = {
   ],
 
   sides: [
-    { base: 40, center: SIDE_CENTERS[0], color: '#ff5f5f', name: 'Red Gate 40s' },
-    { base: 50, center: SIDE_CENTERS[1], color: '#4aa3ff', name: 'Blue Gate 50s' },
-    { base: 60, center: SIDE_CENTERS[2], color: '#46d39a', name: 'Green Gate 60s' },
-    { base: 70, center: SIDE_CENTERS[3], color: '#ffc44d', name: 'Yellow Gate 70s' },
+    { base: 40, center: SIDE_CENTERS[0], color: '#e5352c', name: 'Red Gate 40s' },
+    { base: 50, center: SIDE_CENTERS[1], color: '#2a6fd6', name: 'Blue Gate 50s' },
+    { base: 60, center: SIDE_CENTERS[2], color: '#1fa24c', name: 'Green Gate 60s' },
+    { base: 70, center: SIDE_CENTERS[3], color: '#f4b71a', name: 'Yellow Gate 70s' },
   ],
 
   build(ctx, opts = {}) {
@@ -524,10 +567,11 @@ export const hkc = {
     const endStage = opts.layout === 'end-stage';
     const layoutId = endStage ? 'end-stage' : 'center-stage';
     const SIDES = this.sides;
-    const WALK = { S0: 33.9, S1: 35.2, y: 6.9 };
-    const UPPER_WALK = { S0: 38.5, S1: 39.8, y: 9.74 };
+    // Cross-aisle walkways behind rows 15 and 20.
+    const WALK = { S0: rowGeo(14).S + TIER.prom.dr, S1: 35.2, y: 6.9 };
+    const UPPER_WALK = { S0: rowGeo(19).S + TIER.upperInner.dr, S1: 39.8, y: 9.74 };
 
-    const terraceMat = new THREE.MeshStandardMaterial({ color: 0x1c2432, roughness: 0.95, metalness: 0.05 });
+    const terraceMat = new THREE.MeshStandardMaterial({ color: 0x55585e, roughness: 0.95, metalness: 0.02 });
     const strip = (rings) => ringStripGeo(ringR, rings);
 
     function buildTierRows(rowStart, rowEnd, base) {
@@ -545,28 +589,173 @@ export const hkc = {
     scene.add(buildTierRows(16, 20, TIER.upperInner.dr));
     scene.add(buildTierRows(21, 39, TIER.upperOuter.dr));
 
-    const walkwayMat = new THREE.MeshStandardMaterial({ color: 0x232f42, roughness: 0.9 });
+    const walkwayMat = new THREE.MeshStandardMaterial({ color: 0x66696f, roughness: 0.9 });
     scene.add(new THREE.Mesh(strip([{ S: WALK.S0, y: WALK.y }, { S: WALK.S1, y: WALK.y }]), walkwayMat));
     scene.add(new THREE.Mesh(strip([{ S: UPPER_WALK.S0, y: UPPER_WALK.y }, { S: UPPER_WALK.S1, y: UPPER_WALK.y }]), walkwayMat));
+    const darkWallMat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 1, side: THREE.DoubleSide });
     const floorEdgeS = rowGeo(firstLowerRow - 1).S + 0.05;
     scene.add(new THREE.Mesh(strip([{ S: 20.0, y: 0.02 }, { S: floorEdgeS, y: 0.02 }]), terraceMat));
-    if (endStage) {
-      // Front wall left where the retracted rows 1-8 stood.
-      const wallY = rowGeo(firstLowerRow - 1).y;
-      scene.add(new THREE.Mesh(strip([{ S: floorEdgeS, y: 0 }, { S: floorEdgeS, y: wallY }]),
-        new THREE.MeshStandardMaterial({ color: 0x151b26, roughness: 1, side: THREE.DoubleSide })));
+    // Black front wall of the lowest row (row 9 once the retractable rows
+    // 1-8 are withdrawn).
+    scene.add(new THREE.Mesh(strip([{ S: floorEdgeS, y: 0 }, { S: floorEdgeS, y: rowGeo(firstLowerRow - 1).y }]), darkWallMat));
+
+    /* concrete aisle stairs */
+    {
+      const boxes = [];
+      const tread = (t, S, y, d, h) => {
+        const r = ringR(t, S), x = r * Math.cos(t), z = r * Math.sin(t);
+        return { x, y, z, yaw: ringYaw(x, z), w: 0.85, h, d };
+      };
+      for (const s of hkcAisleSteps(layoutId)) {
+        boxes.push(tread(s.t, s.S + s.dr / 2, s.y + 0.012, s.dr * 0.99, 0.024));
+        if (s.halfStep) boxes.push(tread(s.t, s.S + s.dr * 0.75, s.y + s.halfStep / 2, s.dr / 2, s.halfStep));
+      }
+      scene.add(createBoxInstances(boxes, new THREE.MeshStandardMaterial({ color: 0x8d9096, roughness: 0.9 })));
+    }
+
+    /* white fascias and glass balustrades along the two cross-aisle walkways */
+    const fasciaMat = new THREE.MeshStandardMaterial({ color: 0xe2e4e7, roughness: 0.7, side: THREE.DoubleSide });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xc4dcea, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false,
+    });
+    const railMat = new THREE.LineBasicMaterial({ color: 0xb4bcc6 });
+    const ringLine = (S, y, mat) => {
+      const pts = [];
+      for (let i = 0; i < 320; i++) {
+        const t = (i / 320) * Math.PI * 2, r = ringR(t, S);
+        pts.push(new THREE.Vector3(r * Math.cos(t), y, r * Math.sin(t)));
+      }
+      scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat));
+    };
+    const band = (S, y0, y1, mat) => scene.add(new THREE.Mesh(strip([{ S, y: y0 }, { S, y: y1 }]), mat));
+    for (const [walk, lastRow, nextTier] of [[WALK, 15, TIER.upperInner], [UPPER_WALK, 20, TIER.upperOuter]]) {
+      band(walk.S0, rowGeo(lastRow - 1).y, walk.y, fasciaMat);
+      band(nextTier.r0, walk.y, nextTier.y0, fasciaMat);
+      band(walk.S0, walk.y, walk.y + 0.95, glassMat);
+      ringLine(walk.S0, walk.y + 0.95, railMat);
     }
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshStandardMaterial({ color: 0x11161f, roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.9 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = 0; scene.add(floor);
-    addOutline(scene, 0, 0, 40, 40, 0x3a4a66);
+    addOutline(scene, 0, 0, 40, 40, 0x5a606b);
 
     const topRow = rowGeo(38);
-    scene.add(new THREE.Mesh(strip([{ S: topRow.S + TIER.upperOuter.dr, y: topRow.y + TIER.upperOuter.dy },
-      { S: topRow.S + TIER.upperOuter.dr + 2.6, y: 0 }]),
-      new THREE.MeshStandardMaterial({ color: 0x151b26, roughness: 1, side: THREE.DoubleSide })));
+    const backS = topRow.S + TIER.upperOuter.dr;
+    scene.add(new THREE.Mesh(strip([{ S: backS, y: topRow.y + TIER.upperOuter.dy },
+      { S: backS + 2.6, y: 0 }]), darkWallMat));
     addGround(scene, 220, 0x090d14, -0.02);
+
+    /* back wall behind row 39, seen only from inside the bowl, carrying the
+       ring of red illuminated boards beneath the roof */
+    scene.add(new THREE.Mesh(strip([{ S: backS, y: topRow.y }, { S: backS, y: INTERIOR.deckY }]),
+      new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 1, side: THREE.BackSide })));
+    {
+      const c = document.createElement('canvas'); c.width = 1280; c.height = 128;
+      const x = c.getContext('2d');
+      x.fillStyle = '#111215'; x.fillRect(0, 0, 1280, 128);
+      x.fillStyle = '#d4202b'; x.fillRect(28, 10, 1224, 108);
+      x.fillStyle = '#fff4ef'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '800 70px system-ui, "PingFang HK", "Noto Sans TC", sans-serif';
+      x.fillText('香港體育館  HONG KONG COLISEUM', 640, 66);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 4; tex.colorSpace = THREE.SRGBColorSpace;
+      scene.add(new THREE.Mesh(ringStripGeo(ringR, [{ S: backS - 0.05, y: 20.3 }, { S: backS - 0.05, y: 21.3 }], 640, 0, Math.PI * 2, 32),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide })));
+    }
+
+    /* LED displays at the four corners */
+    {
+      const { w, h, y } = INTERIOR.screen;
+      const c = document.createElement('canvas'); c.width = 672; c.height = 384;
+      const x = c.getContext('2d');
+      const grad = x.createLinearGradient(0, 0, 0, 384);
+      grad.addColorStop(0, '#1b2b52'); grad.addColorStop(1, '#090d1c');
+      x.fillStyle = grad; x.fillRect(0, 0, 672, 384);
+      x.textAlign = 'center'; x.fillStyle = '#ffffff';
+      x.font = '800 92px system-ui, "PingFang HK", "Noto Sans TC", sans-serif'; x.fillText('香港體育館', 336, 190);
+      x.font = '700 40px system-ui'; x.fillStyle = '#ffd34d'; x.fillText('HONG KONG COLISEUM', 336, 262);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      // One-sided so a screen seen from behind does not hide the stand.
+      const frameMat = new THREE.MeshBasicMaterial({ color: 0x0d0e11 });
+      const screenMat = new THREE.MeshBasicMaterial({ map: tex });
+      for (const t of INTERIOR.cornerAngles) {
+        const r = ringR(t, backS - 0.6);
+        const screen = new THREE.Group();
+        screen.position.set(r * Math.cos(t), y, r * Math.sin(t));
+        screen.rotation.y = Math.atan2(-screen.position.x, -screen.position.z);
+        const frame = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.3, h + 0.3), frameMat);
+        frame.position.z = -0.02;
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat);
+        screen.add(frame, face);
+        scene.add(screen);
+      }
+    }
+
+    /* vomitories through rows 16-18, with lit exit headers over the mouth */
+    {
+      const exitTex = (() => {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+        const x = c.getContext('2d');
+        x.fillStyle = '#f4f5f6'; x.fillRect(0, 0, 512, 128);
+        x.fillStyle = '#cf1f2a'; x.fillRect(0, 84, 512, 44);
+        x.fillStyle = '#12a150'; x.fillRect(176, 12, 160, 62);
+        x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = '800 34px system-ui, "PingFang HK", sans-serif'; x.fillText('出口 EXIT', 256, 44);
+        const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      })();
+      const mouthMat = new THREE.MeshBasicMaterial({ color: 0x050506, side: THREE.DoubleSide });
+      const headerMat = new THREE.MeshBasicMaterial({ map: exitTex });
+      const S0 = TIER.upperInner.r0 - 0.03, S1 = rowGeo(18).S;
+      const y0 = WALK.y, y1 = rowGeo(18).y;
+      const corner = (t, S) => { const r = ringR(t, S); return [r * Math.cos(t), r * Math.sin(t)]; };
+      for (const v of VOMITORIES) {
+        const front = blockSpan(v.low, v.high, S0, false), back = blockSpan(v.low, v.high, S1, false);
+        const inset = 0.45 / ringR((front.t0 + front.t1) / 2, S0);
+        const fl = corner(front.t0 + inset, S0), fr = corner(front.t1 - inset, S0);
+        const bl = corner(back.t0 + inset, S1), br = corner(back.t1 - inset, S1);
+        const quads = [
+          [fl, fr, 1], // mouth
+          [fl, bl, 0], [br, fr, 0], // side walls
+        ];
+        const pos = [];
+        const g = new THREE.BufferGeometry();
+        quads.forEach(([a, b, m], i) => {
+          pos.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]);
+          g.addGroup(i * 6, 6, m);
+        });
+        // Lintel slab level with row 19.
+        pos.push(fl[0], y1, fl[1], fr[0], y1, fr[1], br[0], y1, br[1], fl[0], y1, fl[1], br[0], y1, br[1], bl[0], y1, bl[1]);
+        g.addGroup(18, 6, 0);
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        scene.add(new THREE.Mesh(g, [fasciaMat, mouthMat]));
+
+        const tMid = (front.t0 + front.t1) / 2, rMid = ringR(tMid, S0 - 0.04);
+        const width = Math.hypot(fr[0] - fl[0], fr[1] - fl[1]) * 0.8;
+        const header = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4), headerMat);
+        header.position.set(rMid * Math.cos(tMid), y1 - width / 8 - 0.05, rMid * Math.sin(tMid));
+        header.rotation.y = ringYaw(header.position.x, header.position.z);
+        scene.add(header);
+      }
+    }
+
+    /* gate number plates at the head of each upper-tier aisle */
+    for (let aisle = 40; aisle <= 79; aisle++) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 72;
+      const x = c.getContext('2d');
+      x.fillStyle = '#121316'; x.fillRect(0, 0, 128, 72);
+      x.fillStyle = SIDES[gateAndOffset(aisle).gate].color; x.fillRect(0, 0, 128, 10);
+      x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '800 50px system-ui'; x.fillText(String(aisle), 64, 44);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const t = radialAisleAngle(aisle), r = ringR(t, TIER.upperOuter.r0 - 0.04);
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.45), new THREE.MeshBasicMaterial({ map: tex }));
+      plate.position.set(r * Math.cos(t), UPPER_WALK.y + 0.24, r * Math.sin(t));
+      plate.rotation.y = ringYaw(plate.position.x, plate.position.z);
+      scene.add(plate);
+    }
 
     /* stage — 四面台: centred box; 三面台: the plan's stage rectangle at the
        Red Gate end (-Z), its front facing +Z */
@@ -691,7 +880,7 @@ export const hkc = {
               yaw: Math.PI,
               sec: seat >= 90 ? block.gateHigh : block.gateLow,
               row: FLOOR_ROW_LETTERS[block.rowOffset + r], seat,
-              tier: 'Arena Floor', zone: 'Brown Gate 啡閘', color: '#cf8f52', side: 0,
+              tier: 'Arena Floor', zone: 'Brown Gate 啡閘', color: '#c42f52', side: 0,
               alt: r % 2,
               widthScale: Math.min(1, block.seatPitch * 0.82 / seatWidth),
             });
@@ -704,36 +893,103 @@ export const hkc = {
     // Stand seats inherit their gate-side colour; floor blocks carry their own.
     for (const p of placements) p.color ??= SIDES[p.side].color;
     const { seats, baseColors, seatIndex } = createSeatInstances(placements, {
+      // Moulded tip-up seat: pan and a slightly reclined shell back.
       boxes: [
-        { size: [seatWidth, 0.10, 0.38], pos: [0, 0.24, 0.03] },
-        { size: [seatWidth, 0.44, 0.09], pos: [0, 0.44, -0.17] },
+        { size: [seatWidth, 0.08, 0.40], pos: [0, 0.30, 0.04] },
+        { size: [seatWidth, 0.50, 0.06], pos: [0, 0.58, -0.17], rotX: -0.2 },
       ],
-      shade: (p) => (p.tier === 'Upper Tier' ? 0.62 : p.tier === 'Promenade Level' ? 0.72 : 0.82),
-      altShade: 0.05,
-      roughness: 0.75,
+      shade: (p) => (p.tier === 'Upper Tier' ? 0.88 : p.tier === 'Promenade Level' ? 0.92 : 0.96),
+      altShade: 0.03,
+      roughness: 0.55,
       metalness: 0.05,
     });
     scene.add(seats);
 
-    /* inverted-pyramid roof */
+    /* double-layer steel space-frame roof: bottom chords at the 23 m
+       clearance, top chords offset half a bay and tied by diagonals, black
+       deck above, primary girders, catwalks and house lights.  It fades out
+       as the camera rises above it so overhead views see into the bowl. */
     const roofGroup = new THREE.Group();
     {
-      const apex = new THREE.Vector3(0, 23, 0), rimHalf = 57, rimY = 41;
-      const rim = [new THREE.Vector3(-rimHalf, rimY, -rimHalf), new THREE.Vector3(rimHalf, rimY, -rimHalf),
-                   new THREE.Vector3(rimHalf, rimY, rimHalf), new THREE.Vector3(-rimHalf, rimY, rimHalf)];
+      const { ceilingY, deckY, frameGrid: g, girderEvery } = INTERIOR;
+      const roofS = backS + 0.6;
+      const halfSpan = (c) => Math.max(0, roofS ** P_SUPER - Math.abs(c) ** P_SUPER) ** (1 / P_SUPER);
+      const inside = (x, z) => Math.abs(x) ** P_SUPER + Math.abs(z) ** P_SUPER <= roofS ** P_SUPER;
+      const n = Math.floor(roofS / g);
+
+      const deckShape = new THREE.Shape();
+      for (let i = 0; i <= 256; i++) {
+        const t = (i / 256) * Math.PI * 2, r = ringR(t, roofS);
+        if (i === 0) deckShape.moveTo(r * Math.cos(t), r * Math.sin(t)); else deckShape.lineTo(r * Math.cos(t), r * Math.sin(t));
+      }
+      const deckGeo = new THREE.ShapeGeometry(deckShape, 4);
+      deckGeo.rotateX(Math.PI / 2); deckGeo.translate(0, deckY, 0);
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 1, side: THREE.DoubleSide, transparent: true });
+      const deck = new THREE.Mesh(deckGeo, deckMat);
+
       const pts = [];
-      for (let i = 0; i < 4; i++) { pts.push(rim[i], rim[(i + 1) % 4], apex, rim[i]); }
-      roofGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: 0x3f5a8a, transparent: true, opacity: 0.55 })));
-      const facePos = [];
-      for (let i = 0; i < 4; i++) { const a = apex, b = rim[i], c = rim[(i + 1) % 4]; facePos.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z); }
-      const fg = new THREE.BufferGeometry();
-      fg.setAttribute('position', new THREE.Float32BufferAttribute(facePos, 3)); fg.computeVertexNormals();
-      roofGroup.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0x27406b, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false })));
-      roofGroup.add(new THREE.Mesh(strip([{ S: topRow.S + 1.0, y: topRow.y + 1.0 }, { S: rimHalf * 0.78, y: rimY }]),
-        new THREE.MeshBasicMaterial({ color: 0x1d2c4a, transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false })));
+      const seg = (ax, ay, az, bx, by, bz) => pts.push(new THREE.Vector3(ax, ay, az), new THREE.Vector3(bx, by, bz));
+      for (let k = -n; k <= n; k++) {
+        const c = k * g, e = halfSpan(c);
+        seg(-e, ceilingY, c, e, ceilingY, c); seg(c, ceilingY, -e, c, ceilingY, e);
+        const ct = c + g / 2, et = halfSpan(ct);
+        if (et > 0) { seg(-et, deckY, ct, et, deckY, ct); seg(ct, deckY, -et, ct, deckY, et); }
+      }
+      for (let i = -n; i < n; i++) {
+        for (let j = -n; j < n; j++) {
+          const tx = (i + 0.5) * g, tz = (j + 0.5) * g;
+          if (!inside(tx, tz)) continue;
+          for (const [bx, bz] of [[i * g, j * g], [(i + 1) * g, j * g], [i * g, (j + 1) * g], [(i + 1) * g, (j + 1) * g]]) {
+            if (inside(bx, bz)) seg(tx, deckY, tz, bx, ceilingY, bz);
+          }
+        }
+      }
+      const frameMat = new THREE.LineBasicMaterial({ color: 0x343840, transparent: true });
+      const frame = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), frameMat);
+
+      const girders = [];
+      for (let k = -n; k <= n; k += girderEvery) {
+        const c = k * g, e = halfSpan(c);
+        girders.push({ x: 0, y: (ceilingY + deckY) / 2, z: c, w: 2 * e, h: deckY - ceilingY, d: 0.5 });
+        girders.push({ x: c, y: (ceilingY + deckY) / 2, z: 0, w: 0.5, h: deckY - ceilingY, d: 2 * e });
+      }
+      const girderMat = new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.95, transparent: true });
+      const girderMesh = createBoxInstances(girders, girderMat);
+
+      const catwalks = [];
+      for (const half of [12, 24]) {
+        for (const sgn of [-1, 1]) {
+          catwalks.push({ x: 0, y: ceilingY - 0.4, z: sgn * half, w: 2 * half + 0.9, h: 0.12, d: 0.9 });
+          catwalks.push({ x: sgn * half, y: ceilingY - 0.4, z: 0, w: 0.9, h: 0.12, d: 2 * half + 0.9 });
+        }
+      }
+      const catwalkMat = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, roughness: 0.5, metalness: 0.6, transparent: true });
+      const catwalkMesh = createBoxInstances(catwalks, catwalkMat);
+
+      const lamps = [];
+      for (let i = -n; i <= n; i += 2) {
+        for (let j = -n; j <= n; j += 2) {
+          if (inside(i * g, j * g)) lamps.push({ x: i * g, y: ceilingY - 0.1, z: j * g, w: 0.55, h: 0.12, d: 0.55 });
+        }
+      }
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3d6, transparent: true });
+      const lampMesh = createBoxInstances(lamps, lampMat);
+
+      const fadeMats = [deckMat, frameMat, girderMat, catwalkMat, lampMat];
+      const fadeObjects = [frame, girderMesh, catwalkMesh, lampMesh];
+      deck.frustumCulled = false;
+      deck.onBeforeRender = (_renderer, _scene, camera) => {
+        const k = ceilingFade(camera.position.y, ceilingY + 1, deckY + 7);
+        for (const m of fadeMats) m.opacity = k;
+        deckMat.depthWrite = k > 0.98;
+        for (const o of fadeObjects) o.visible = k > 0.02;
+      };
+      roofGroup.add(deck, frame, girderMesh, catwalkMesh, lampMesh);
     }
     scene.add(roofGroup);
+
+    // Warm house lights from the roof so the far stands keep their colour.
+    scene.add(new THREE.HemisphereLight(0xfff1dc, 0x2a2620, 0.75));
 
     /* side labels */
     const labelGroup = new THREE.Group();

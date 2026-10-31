@@ -70,14 +70,16 @@ export function makeRingR(P) {
   };
 }
 
-/* lofted ring strip from a list of {S, y} rings */
-export function ringStripGeo(ringR, rings, segs = 200, th0 = 0, th1 = Math.PI * 2) {
-  const pos = [], idx = [];
+/* lofted ring strip from a list of {S, y} rings; u runs round the ring
+   (repeated `uRepeat` times) and v across the rings */
+export function ringStripGeo(ringR, rings, segs = 200, th0 = 0, th1 = Math.PI * 2, uRepeat = 1) {
+  const pos = [], uv = [], idx = [];
   const span = th1 - th0;
   rings.forEach((r, k) => {
     for (let i = 0; i <= segs; i++) {
       const t = th0 + (i / segs) * span, rad = ringR(t, r.S);
       pos.push(rad * Math.cos(t), r.y, rad * Math.sin(t));
+      uv.push((i / segs) * uRepeat, rings.length > 1 ? k / (rings.length - 1) : 0);
     }
   });
   for (let k = 0; k < rings.length - 1; k++)
@@ -87,9 +89,30 @@ export function ringStripGeo(ringR, rings, segs = 200, th0 = 0, th1 = Math.PI * 
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+// Opacity of an interior ceiling for a camera at height `cameraY`: solid
+// below `solidBelow`, fading out so overhead views see into the bowl.
+export function ceilingFade(cameraY, solidBelow, clearAbove) {
+  return Math.min(1, Math.max(0, (clearAbove - cameraY) / (clearAbove - solidBelow)));
+}
+
+// Instanced boxes from { x, y, z, yaw, w, h, d } entries centred on x/y/z.
+export function createBoxInstances(boxes, material) {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, boxes.length);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+  const V = new THREE.Vector3(), scale = new THREE.Vector3();
+  boxes.forEach((b, i) => {
+    E.set(0, b.yaw ?? 0, 0); Q.setFromEuler(E);
+    M.compose(V.set(b.x, b.y, b.z), Q, scale.set(b.w, b.h, b.d));
+    mesh.setMatrixAt(i, M);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
 }
 
 // Default venue framings are tuned for landscape canvases. On narrower
@@ -198,11 +221,13 @@ export function createScene(canvas) {
 // Instanced seat mesh from placement data. Each placement supplies
 // { x, y, z, yaw, sec, row, seat, color, widthScale?, alt? }; returns the mesh,
 // its per-instance base colours, and the `sec-row-seat` → instance map used by
-// the seat search. `boxes` lists the merged seat-shape boxes, `shade` the
+// the seat search. `boxes` lists the merged seat-shape boxes ({ size, pos,
+// rotX? }), `shade` the
 // venue's per-placement colour multiplier, `altShade` the row-alternation step.
 export function createSeatInstances(placements, { boxes, shade = () => 1, altShade = 0.035, roughness = 0.76, metalness = 0.04 } = {}) {
   const geoms = boxes.map((b) => {
     const g = new THREE.BoxGeometry(b.size[0], b.size[1], b.size[2]);
+    if (b.rotX) g.rotateX(b.rotX);
     if (b.pos) g.translate(b.pos[0], b.pos[1], b.pos[2]);
     return g;
   });

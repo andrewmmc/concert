@@ -4,6 +4,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
+  ceilingFade,
+  createBoxInstances,
   createSeatInstances,
   fitCameraPosition,
   getSeatSurroundingsView,
@@ -159,4 +161,44 @@ test('fitCameraPosition keeps landscape framing and pulls back on narrow canvase
   assert.deepEqual(fitCameraPosition(target, position, 1.6), position);
   fitCameraPosition(target, position, 0.8).forEach((value, axis) => closeTo(value, [114, 85, 114][axis]));
   assert.deepEqual(fitCameraPosition(target, position, 0.3), [152, 112, 152]);
+});
+
+test('ringStripGeo maps u round the ring and v across the rings', () => {
+  const geometry = ringStripGeo(makeRingR(2), [{ S: 10, y: 0 }, { S: 10, y: 2 }], 4, 0, Math.PI * 2, 8);
+  const uv = geometry.getAttribute('uv');
+
+  assert.equal(uv.count, 10);
+  assert.deepEqual([uv.getX(0), uv.getY(0)], [0, 0]);
+  assert.deepEqual([uv.getX(4), uv.getY(4)], [8, 0]);
+  assert.deepEqual([uv.getX(9), uv.getY(9)], [8, 1]);
+});
+
+test('ceilingFade is solid below the roof and clear well above it', () => {
+  assert.equal(ceilingFade(10, 24, 32), 1);
+  assert.equal(ceilingFade(24, 24, 32), 1);
+  assert.equal(ceilingFade(28, 24, 32), 0.5);
+  assert.equal(ceilingFade(32, 24, 32), 0);
+  assert.equal(ceilingFade(80, 24, 32), 0);
+});
+
+test('createBoxInstances sizes, places and turns each box', () => {
+  const mesh = createBoxInstances([
+    { x: 1, y: 2, z: 3, w: 4, h: 5, d: 6 },
+    { x: -1, y: 0, z: 0, yaw: Math.PI / 2, w: 2, h: 1, d: 1 },
+  ], new THREE.MeshBasicMaterial());
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+
+  assert.equal(mesh.count, 2);
+  mesh.getMatrixAt(0, matrix);
+  matrix.decompose(position, quaternion, scale);
+  assert.deepEqual(position.toArray(), [1, 2, 3]);
+  assert.deepEqual(scale.toArray().map((v) => Math.round(v * 1e6) / 1e6), [4, 5, 6]);
+
+  mesh.getMatrixAt(1, matrix);
+  const corner = new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix);
+  closeTo(corner.x, -1);
+  closeTo(corner.z, -1);
 });
