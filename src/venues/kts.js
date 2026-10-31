@@ -4,8 +4,16 @@
 // numbered from 501 at the north-west end, each with lower rows A-M (A-J where a
 // vomitory cuts through) and upper rows AA-QQ. Seat numbers run continuously
 // around each stand exactly as printed, and WX marks wheelchair/companion places.
+// The interior follows photos of the bowl: a crimson / navy / purple / magenta
+// seat mosaic, the lit L3 suite ring with pink LED ribbons, the glass curtain
+// wall over the south stand, two end videoboards and the retractable roof on
+// white trusses.
 import * as THREE from 'three';
-import { addGround, createSeatInstances, labelTexture } from '../scene.js';
+import {
+  addGround, canvasTexture, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
+  createSeatInstances, createTrusses, driveShow, fillProfileGaps, hangTruss, hashUnit, labelTexture, mosaicColor,
+  profileStripGeo, radialBins, terraceRings,
+} from '../scene.js';
 import {
   KTS_BOWL_FRONT,
   KTS_GATE_TABLES,
@@ -51,6 +59,16 @@ const TIERS = {
   upper: { name: 'Upper Level', color: '#a88bc8', shade: 0.72 },
 };
 const ACCESSIBLE = { name: 'Wheelchair / companion position', color: '#31b85b' };
+
+// Every tier is fitted with the same random mosaic of crimson, orange-red,
+// navy, purple and magenta seats.
+export const KTS_SEAT_MOSAIC = [
+  { color: '#c4283a', weight: 0.3 },
+  { color: '#e0553a', weight: 0.12 },
+  { color: '#1f2f6e', weight: 0.25 },
+  { color: '#5a3592', weight: 0.18 },
+  { color: '#a8326e', weight: 0.15 },
+];
 
 function tierFor(id) {
   if (id >= 500) return TIERS.upper;
@@ -187,7 +205,7 @@ export function ktsPlacements() {
             seat,
             tier: tier.name,
             zone: accessible ? ACCESSIBLE.name : `${tier.name} · ${section.id}`,
-            color: accessible ? ACCESSIBLE.color : tier.color,
+            color: accessible ? ACCESSIBLE.color : mosaicColor(KTS_SEAT_MOSAIC, `${section.id}-${row}-${seat}`),
             accessible,
             alt: accessible ? 0 : ROW_INDEX.get(row) % 2,
           });
@@ -204,33 +222,131 @@ function stadiumRadius(theta, a, b, power = 3.6) {
   return Math.pow(Math.pow(c, power) + Math.pow(s, power), -1 / power);
 }
 
-function stadiumPoint(theta, a, b, y) {
-  const radius = stadiumRadius(theta, a, b);
-  return new THREE.Vector3(radius * Math.cos(theta), y, radius * Math.sin(theta));
+// Stadium shell: the L3 corporate-suite ring between Level 2 and Level 5,
+// LED ribbon boards on both fascias, the fixed roof over the stands and the
+// retractable roof over the pitch opening.
+export const KTS_SHELL = {
+  bins: 240,
+  suitesY: [8.15, 9.25],
+  upperFasciaY: [9.25, 9.85],
+  upperBaseY: 8.6,
+  roofEdgeY: 17.6,
+  opening: { a: 38, b: 27, y: 19 },
+  retractableY: 20.2,
+  // Hung just inside the roof opening, high enough for the Level 5 rows
+  // behind each board to see under it.
+  screen: { w: 12, h: 5.4, x: 36, y: 17.1 },
+};
+
+// Concert set in the stage pocket in front of the south stand (-X): stage,
+// LED backdrop and three lighting trusses aimed up the pitch.
+export const KTS_SHOW_STAGE = { x0: -30, x1: -21, z0: -13, z1: 13, top: 0.9 };
+
+export function ktsShowRig() {
+  const rig = { trusses: [], fixtures: [] };
+  const { x0, x1, z0, z1 } = KTS_SHOW_STAGE;
+  const half = (z1 - z0) / 2 - 1;
+  for (const x of [x0 + 1.5, (x0 + x1) / 2, x1 - 1]) {
+    hangTruss(rig, x, z0 + 1, x, z1 - 1, 11, 2.4, (_x, z) => [1, z / half * 0.6]);
+  }
+  return rig;
 }
 
-function stadiumStripGeometry(rings, segments = 240) {
-  const positions = [];
-  const indices = [];
-  rings.forEach((ring) => {
-    for (let i = 0; i <= segments; i++) {
-      const theta = (i / segments) * Math.PI * 2;
-      const point = stadiumPoint(theta, ring.a, ring.b, ring.y);
-      positions.push(point.x, point.y, point.z);
+const TERRACE_GROUPS = [
+  { name: 'inner', has: (id) => id < 200, base: 0 },
+  { name: 'lower', has: (id) => id >= 200 && id < 500, base: 0 },
+  { name: 'upper', has: (id) => id >= 500, base: KTS_SHELL.upperBaseY },
+];
+
+// Per-sector seat-row radii for each tier, front to back: the stepped
+// terraces are lofted through them.
+export function ktsTerraceRows(placements, bins = KTS_SHELL.bins) {
+  return TERRACE_GROUPS.map((group) => {
+    const rows = new Map();
+    for (const p of placements) {
+      if (p.accessible || !group.has(p.sec)) continue;
+      if (!rows.has(p.y)) rows.set(p.y, []);
+      rows.get(p.y).push(p);
+    }
+    return {
+      ...group,
+      rows: [...rows.entries()].sort(([a], [b]) => a - b)
+        .map(([y, seats]) => ({ y, r: fillProfileGaps(radialBins(seats, bins).mean, 3) })),
+    };
+  });
+}
+
+// Inner and outer bowl outlines per sector: the back of Level 2 and the
+// front and back of Level 5 (NaN behind the south stand, which has no
+// Level 5 and is closed by the glass curtain wall instead).
+export function ktsBowlProfile(placements, bins = KTS_SHELL.bins) {
+  const lower = radialBins(placements.filter((p) => p.sec < 500), bins);
+  const upper = radialBins(placements.filter((p) => p.sec >= 500), bins);
+  const lowerBack = fillProfileGaps(lower.max, 6).map((r) => r + 0.35);
+  const upperFront = fillProfileGaps(upper.min, 3).map((r) => r - 0.35);
+  const upperBack = fillProfileGaps(upper.max, 3).map((r) => r + 0.35);
+  return { lowerBack, upperFront, upperBack };
+}
+
+function ribbonTexture(labels, background, repeat) {
+  const tex = canvasTexture(512 * labels.length, 64, (x, w, h) => {
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    labels.forEach((label, i) => {
+      x.fillStyle = background; x.fillRect(i * 512, 0, 512, h);
+      x.fillStyle = '#ffffff'; x.font = '800 30px system-ui, "PingFang HK", "Noto Sans TC", sans-serif';
+      x.fillText(label, i * 512 + 256, h / 2 + 2);
+    });
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, 1);
+  return tex;
+}
+
+function pitchTexture() {
+  // 105 m × 68 m football pitch, 20 px per metre, with mown stripes.
+  const s = 20;
+  return canvasTexture(105 * s, 68 * s, (x, w, h) => {
+    for (let i = 0; i < 14; i++) {
+      x.fillStyle = i % 2 ? '#3f8a3c' : '#4a9744';
+      x.fillRect((i * w) / 14, 0, w / 14 + 1, h);
+    }
+    x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 0.12 * s;
+    const m = (v) => v * s;
+    x.strokeRect(m(0.5), m(0.5), w - m(1), h - m(1));
+    x.beginPath(); x.moveTo(w / 2, m(0.5)); x.lineTo(w / 2, h - m(0.5)); x.stroke();
+    x.beginPath(); x.arc(w / 2, h / 2, m(9.15), 0, Math.PI * 2); x.stroke();
+    for (const side of [0, 1]) {
+      const edge = side ? w - m(0.5) : m(0.5), dir = side ? -1 : 1;
+      x.strokeRect(Math.min(edge, edge + dir * m(16.5)), h / 2 - m(20.15), m(16.5), m(40.3));
+      x.strokeRect(Math.min(edge, edge + dir * m(5.5)), h / 2 - m(9.15), m(5.5), m(18.3));
+      x.beginPath(); x.arc(edge + dir * m(11), h / 2, m(9.15), side ? Math.PI - 0.93 : -0.93, side ? Math.PI + 0.93 : 0.93); x.stroke();
     }
   });
-  for (let ring = 0; ring < rings.length - 1; ring++) {
-    for (let i = 0; i < segments; i++) {
-      const a = ring * (segments + 1) + i;
-      const b = a + segments + 1;
-      indices.push(a, b, a + 1, b, b + 1, a + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
+}
+
+function addField(scene) {
+  const front = ktsScenePoint(KTS_BOWL_FRONT.left, KTS_BOWL_FRONT.top);
+  const back = ktsScenePoint(KTS_BOWL_FRONT.right, KTS_BOWL_FRONT.bottom);
+  const infield = new THREE.Mesh(
+    new THREE.PlaneGeometry(back.x - front.x, back.z - front.z),
+    new THREE.MeshStandardMaterial({ color: 0x2f6b34, roughness: 0.95 }),
+  );
+  infield.rotation.x = -Math.PI / 2;
+  infield.position.y = 0.01;
+  scene.add(infield);
+
+  // A 105 m × 68 m pitch at the plan's ~0.28 m per point.
+  const width = 375 * PLAN_SCALE;
+  const depth = 243 * PLAN_SCALE;
+  const field = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth),
+    new THREE.MeshStandardMaterial({ map: pitchTexture(), roughness: 0.92 }),
+  );
+  field.rotation.x = -Math.PI / 2;
+  field.position.y = 0.025;
+  field.userData.label = 'Playing Field 球場';
+  scene.add(field);
+  return field;
 }
 
 function planBox(scene, material, [left, top, right, bottom], y, height) {
@@ -243,84 +359,6 @@ function planBox(scene, material, [left, top, right, bottom], y, height) {
   box.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
   scene.add(box);
   return box;
-}
-
-function addField(scene) {
-  const front = ktsScenePoint(KTS_BOWL_FRONT.left, KTS_BOWL_FRONT.top);
-  const back = ktsScenePoint(KTS_BOWL_FRONT.right, KTS_BOWL_FRONT.bottom);
-  const infield = new THREE.Mesh(
-    new THREE.PlaneGeometry(back.x - front.x, back.z - front.z),
-    new THREE.MeshStandardMaterial({ color: 0x0f2a21, roughness: 0.95 }),
-  );
-  infield.rotation.x = -Math.PI / 2;
-  infield.position.y = 0.01;
-  scene.add(infield);
-
-  // A 105 m × 68 m pitch at the plan's ~0.28 m per point.
-  const width = 375 * PLAN_SCALE;
-  const depth = 243 * PLAN_SCALE;
-  const field = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color: 0x153b2d, roughness: 0.92 }),
-  );
-  field.rotation.x = -Math.PI / 2;
-  field.position.y = 0.025;
-  field.userData.label = 'Playing Field 球場';
-  scene.add(field);
-
-  const w = width / 2;
-  const d = depth / 2;
-  scene.add(new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-w, 0.06, -d), new THREE.Vector3(w, 0.06, -d),
-      new THREE.Vector3(w, 0.06, d), new THREE.Vector3(-w, 0.06, d),
-    ]),
-    new THREE.LineBasicMaterial({ color: 0x8fc9a7 }),
-  ));
-  scene.add(new THREE.LineSegments(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0.06, -d), new THREE.Vector3(0, 0.06, d),
-    ]),
-    new THREE.LineBasicMaterial({ color: 0x5e9978, transparent: true, opacity: 0.65 }),
-  ));
-  return field;
-}
-
-// One thin tread under every printed run gives the bowl its stepped surface.
-function addTreads(scene) {
-  const runs = [];
-  for (const section of KTS_SECTIONS) {
-    for (const row of section.rows) {
-      for (const [first, last, x0, y0, x1, y1] of sectionRuns(section.id, row)) {
-        runs.push({ section: section.id, row, first, last, x0, y0, x1, y1 });
-      }
-    }
-  }
-  const treads = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.96 }),
-    runs.length,
-  );
-  const matrix = new THREE.Matrix4();
-  const quaternion = new THREE.Quaternion();
-  const position = new THREE.Vector3();
-  const scale = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
-  runs.forEach((run, index) => {
-    const a = ktsScenePoint(run.x0, run.y0);
-    const b = ktsScenePoint(run.x1, run.y1);
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    const seats = run.last - run.first;
-    const pitch = seats ? length / seats : 0.22;
-    const angle = length ? Math.atan2(-(b.z - a.z), b.x - a.x) : facingYaw(run.x0, run.y0);
-    quaternion.setFromAxisAngle(up, angle);
-    position.set((a.x + b.x) / 2, ktsRowHeight(run.section, run.row) - 0.02, (a.z + b.z) / 2);
-    scale.set(length + pitch, 0.05, 0.34);
-    matrix.compose(position, quaternion, scale);
-    treads.setMatrixAt(index, matrix);
-  });
-  treads.instanceMatrix.needsUpdate = true;
-  scene.add(treads);
 }
 
 function addHospitality(scene) {
@@ -401,57 +439,253 @@ export const kts = {
   subtitle: 'Fixed stadium seating plan',
   dims: '47,459 bowl seats · 512 companion + 512 wheelchair positions · sections 101-110, 201-203, 212-240 and 501-539',
   roofLabel: 'Retractable roof structure',
+  showEffects: true,
   defaultCamera: { position: [58, 56, 66], target: [0, 3, 0] },
   defaultLayout: 'stadium',
   layouts: [{ id: 'stadium', label: 'Stadium', zh: '主場館' }],
   sides: [
-    { color: TIERS.inner.color, name: 'Inner Bowl 101-110' },
-    { color: TIERS.lower.color, name: 'Lower Level 201-240' },
-    { color: TIERS.upper.color, name: 'Upper Level 501-539' },
+    { color: KTS_SEAT_MOSAIC[0].color, name: 'Crimson seats' },
+    { color: KTS_SEAT_MOSAIC[2].color, name: 'Navy seats' },
+    { color: KTS_SEAT_MOSAIC[3].color, name: 'Purple seats' },
+    { color: KTS_SEAT_MOSAIC[4].color, name: 'Magenta seats' },
     { color: ACCESSIBLE.color, name: 'Accessible seating (row WX)' },
     { color: '#ec3978', name: 'Hospitality' },
   ],
 
   build(ctx) {
     const { scene } = ctx;
+    const shell = KTS_SHELL;
+    const { bins } = shell;
 
     addGround(scene, 120, 0x070c10, -0.04);
     const stage = addField(scene);
-    addTreads(scene);
     addHospitality(scene);
 
     const placements = ktsPlacements();
+    const profile = ktsBowlProfile(placements);
+    const strip = (rings, material) => {
+      const mesh = new THREE.Mesh(profileStripGeo(rings), material);
+      scene.add(mesh);
+      return mesh;
+    };
+    const where = (radii, mask) => radii.map((r, b) => (Number.isFinite(mask[b]) ? r : NaN));
+    const unless = (radii, mask) => radii.map((r, b) => (Number.isFinite(mask[b]) ? NaN : r));
+
+    /* stepped light-grey concrete terraces under every tier */
+    const terraceMat = new THREE.MeshStandardMaterial({ color: 0x6a6d73, roughness: 0.95, side: THREE.DoubleSide });
+    for (const group of ktsTerraceRows(placements)) {
+      if (group.rows.length) strip(terraceRings(group.rows, group.base), terraceMat);
+    }
+
+    /* the L3 corporate-suite glazing between the tiers, the Level 5 front
+       fascia and the pink LED ribbon boards on both */
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 1, side: THREE.DoubleSide });
+    const [suiteY0, suiteY1] = shell.suitesY;
+    const [fasciaY0, fasciaY1] = shell.upperFasciaY;
+    strip([{ r: profile.lowerBack, y: 0 }, { r: profile.lowerBack, y: suiteY0 }], wallMat);
+    const suites = canvasTexture(1024, 96, (x, w, h) => {
+      x.fillStyle = '#16181c'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < w / 32; i++) {
+        const lit = hashUnit(`kts-suite${i}`) > 0.2;
+        x.fillStyle = lit ? '#f4d29a' : '#3c4048';
+        x.fillRect(i * 32 + 3, 10, 26, h - 20);
+      }
+    });
+    suites.wrapS = THREE.RepeatWrapping; suites.repeat.set(48, 1);
+    const hasUpper = profile.upperFront;
+    strip([{ r: where(profile.lowerBack, hasUpper), y: suiteY0 }, { r: where(profile.lowerBack, hasUpper), y: suiteY1 }],
+      new THREE.MeshBasicMaterial({ map: suites, side: THREE.DoubleSide }));
+    const fasciaMat = new THREE.MeshStandardMaterial({ color: 0xd9dbde, roughness: 0.7, side: THREE.DoubleSide });
+    strip([{ r: profile.upperFront, y: shell.upperBaseY }, { r: profile.upperFront, y: fasciaY1 }], fasciaMat);
+    const ribbonLabels = ['啟德主場館 KAI TAK STADIUM', '啟德體育園 KAI TAK SPORTS PARK'];
+    const ribbonMats = [
+      new THREE.MeshBasicMaterial({ map: ribbonTexture(ribbonLabels, '#e8287a', 40), side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: ribbonTexture(ribbonLabels, '#e8287a', 44), side: THREE.DoubleSide }),
+    ];
+    const inset = (radii, d) => radii.map((r) => r - d);
+    strip([{ r: inset(profile.lowerBack, 0.03), y: suiteY0 - 0.42 }, { r: inset(profile.lowerBack, 0.03), y: suiteY0 }], ribbonMats[0]);
+    strip([{ r: inset(profile.upperFront, 0.03), y: fasciaY0 + 0.1 }, { r: inset(profile.upperFront, 0.03), y: fasciaY1 - 0.08 }], ribbonMats[1]);
+
+    /* outer walls up to the roof edge: concrete behind Level 5, and the
+       glass curtain wall over the south stand facing the harbour */
+    strip([{ r: profile.upperBack, y: shell.upperBaseY }, { r: profile.upperBack, y: shell.roofEdgeY }], wallMat);
+    const southGlass = unless(profile.lowerBack, hasUpper);
+    strip([{ r: southGlass, y: suiteY0 }, { r: southGlass, y: shell.roofEdgeY }], new THREE.MeshStandardMaterial({
+      color: 0x9cc7e6, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false,
+    }));
+    {
+      const mullions = [];
+      southGlass.forEach((r, b) => {
+        if (!Number.isFinite(r) || b % 2) return;
+        const t = (b / bins) * Math.PI * 2;
+        mullions.push(new THREE.Vector3(r * Math.cos(t), suiteY0, r * Math.sin(t)), new THREE.Vector3(r * Math.cos(t), shell.roofEdgeY, r * Math.sin(t)));
+      });
+      for (const y of [11.5, 14.5]) {
+        southGlass.forEach((r, b) => {
+          const r1 = southGlass[(b + 1) % bins];
+          if (!Number.isFinite(r) || !Number.isFinite(r1)) return;
+          const t0 = (b / bins) * Math.PI * 2, t1 = ((b + 1) / bins) * Math.PI * 2;
+          mullions.push(new THREE.Vector3(r * Math.cos(t0), y, r * Math.sin(t0)), new THREE.Vector3(r1 * Math.cos(t1), y, r1 * Math.sin(t1)));
+        });
+      }
+      scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(mullions),
+        new THREE.LineBasicMaterial({ color: 0x8b95a1 })));
+    }
+
+    /* seats: the five-colour mosaic */
     const { seats, baseColors, seatIndex } = createSeatInstances(placements, {
       boxes: [
         { size: [0.19, 0.05, 0.15], pos: [0, 0.1, 0.02] },
         { size: [0.19, 0.17, 0.035], pos: [0, 0.18, -0.065] },
       ],
-      shade: (p) => (p.accessible ? 1 : tierFor(p.sec).shade),
+      shade: () => 1,
+      altShade: 0.02,
+      roughness: 0.6,
     });
     scene.add(seats);
 
-    const roofGroup = new THREE.Group();
-    roofGroup.add(new THREE.Mesh(stadiumStripGeometry([
-      { a: 57, b: 46, y: 17.5 },
-      { a: 38, b: 27, y: 18.6 },
-    ]), new THREE.MeshBasicMaterial({
-      color: 0x315b73,
-      transparent: true,
-      opacity: 0.08,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })));
-    const ribs = [];
-    for (let i = 0; i < 32; i++) {
-      const theta = (i / 32) * Math.PI * 2;
-      ribs.push(stadiumPoint(theta, 57, 46, 17.5));
-      ribs.push(stadiumPoint(theta, 38, 27, 18.6));
+    /* the two 27.84 m × 12.48 m videoboards hung at the ends of the bowl */
+    const houseScreen = canvasTexture(1024, 460, (x, w, h) => {
+      const grad = x.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#1d0f3d'); grad.addColorStop(1, '#0d2a5a');
+      x.fillStyle = grad; x.fillRect(0, 0, w, h);
+      x.textAlign = 'center'; x.fillStyle = '#ffffff';
+      x.font = '800 120px system-ui, "PingFang HK", "Noto Sans TC", sans-serif'; x.fillText('啟德主場館', w / 2, 220);
+      x.font = '700 58px system-ui'; x.fillStyle = '#ff6fb1'; x.fillText('KAI TAK STADIUM', w / 2, 320);
+    });
+    const liveScreen = canvasTexture(1024, 460, (x, w, h) => {
+      const grad = x.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#3a0d5c'); grad.addColorStop(0.55, '#b0136b'); grad.addColorStop(1, '#ff7a3d');
+      x.fillStyle = grad; x.fillRect(0, 0, w, h);
+      x.textAlign = 'center'; x.fillStyle = '#ffffff';
+      x.font = '900 150px system-ui, sans-serif'; x.fillText('LIVE', w / 2, 230);
+      x.font = '800 60px system-ui, "PingFang HK", sans-serif'; x.fillText('啟德演唱會 2026', w / 2, 330);
+    });
+    const boardMat = new THREE.MeshBasicMaterial({ map: houseScreen });
+    const boardBack = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
+    for (const side of [-1, 1]) {
+      const { w, h, x, y } = shell.screen;
+      const board = createScreen(w, h, boardMat, boardBack);
+      board.position.set(side * x, y, 0);
+      board.rotation.y = -side * Math.PI / 2;
+      scene.add(board);
     }
-    roofGroup.add(new THREE.LineSegments(
-      new THREE.BufferGeometry().setFromPoints(ribs),
-      new THREE.LineBasicMaterial({ color: 0x4d86a0, transparent: true, opacity: 0.45 }),
-    ));
+
+    /* roof: the fixed roof over the stands (dark underside, white rafters
+       and floodlights round its inner edge) and the closed retractable roof
+       on white trusses over the pitch; it fades out for overhead views */
+    const roofGroup = new THREE.Group();
+    {
+      const { opening, retractableY, roofEdgeY } = shell;
+      const fadeMats = [];
+      const fading = (material) => { material.transparent = true; fadeMats.push(material); return material; };
+      const sectorAngle = (b) => (b / bins) * Math.PI * 2;
+      const openingR = Array.from({ length: bins }, (_, b) => stadiumRadius(sectorAngle(b), opening.a, opening.b));
+      const outerR = profile.upperBack.map((r, b) => (Number.isFinite(r) ? r : profile.lowerBack[b]));
+
+      const fixedMat = fading(new THREE.MeshStandardMaterial({ color: 0x33363c, roughness: 0.9, side: THREE.DoubleSide }));
+      const fixed = new THREE.Mesh(profileStripGeo([{ r: outerR, y: roofEdgeY }, { r: openingR, y: opening.y }]), fixedMat);
+
+      const white = [];
+      for (let b = 0; b < bins; b += 6) {
+        const t = sectorAngle(b);
+        white.push(new THREE.Vector3(outerR[b] * Math.cos(t), roofEdgeY - 0.2, outerR[b] * Math.sin(t)),
+          new THREE.Vector3(openingR[b] * Math.cos(t), opening.y - 0.2, openingR[b] * Math.sin(t)));
+      }
+      const chordY = [opening.y - 0.6, retractableY - 0.15];
+      const chords = [];
+      for (const z of [-opening.b, -opening.b / 3, opening.b / 3, opening.b]) {
+        for (const y of chordY) chords.push({ x: 0, y, z, w: opening.a * 2 + 4, h: 0.35, d: 0.35 });
+        for (let x = -opening.a - 2, k = 0; x < opening.a + 2; x += 4, k++) {
+          const [ya, yb] = k % 2 ? chordY : [chordY[1], chordY[0]];
+          white.push(new THREE.Vector3(x, ya, z), new THREE.Vector3(x + 4, yb, z));
+        }
+      }
+      for (let x = -opening.a + 4; x < opening.a; x += 8) {
+        chords.push({ x, y: chordY[0], z: 0, w: 0.3, h: 0.3, d: opening.b * 2 });
+      }
+      const whiteMat = fading(new THREE.MeshStandardMaterial({ color: 0xf2f3f5, roughness: 0.4, metalness: 0.3 }));
+      const chordMesh = createBoxInstances(chords, whiteMat);
+      const webMat = fading(new THREE.LineBasicMaterial({ color: 0xe8eaee }));
+      const webLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(white), webMat);
+
+      const panelMat = fading(new THREE.MeshStandardMaterial({ color: 0xc5c8cc, roughness: 0.85, side: THREE.DoubleSide }));
+      const panels = new THREE.Mesh(new THREE.PlaneGeometry(opening.a * 2 + 4, opening.b * 2 + 4), panelMat);
+      panels.rotation.x = Math.PI / 2;
+      panels.position.y = retractableY;
+
+      const lamps = [];
+      for (let b = 0; b < bins; b += 2) {
+        const t = sectorAngle(b), r = openingR[b] + 1.2;
+        lamps.push({ x: r * Math.cos(t), y: opening.y - 0.35, z: r * Math.sin(t), yaw: -t, w: 0.35, h: 0.2, d: 0.35 });
+      }
+      const lampMat = fading(new THREE.MeshBasicMaterial({ color: 0xfaf8f0 }));
+      const lampMesh = createBoxInstances(lamps, lampMat);
+
+      const fadeObjects = [chordMesh, webLines, lampMesh];
+      panels.frustumCulled = false;
+      panels.onBeforeRender = (_renderer, _scene, camera) => {
+        const k = ceilingFade(camera.position.y, opening.y, retractableY + 8);
+        for (const m of fadeMats) m.opacity = k;
+        panelMat.depthWrite = fixedMat.depthWrite = k > 0.98;
+        for (const o of fadeObjects) o.visible = k > 0.02;
+      };
+      roofGroup.add(fixed, panels, chordMesh, webLines, lampMesh);
+    }
     scene.add(roofGroup);
+
+    const houseLight = new THREE.HemisphereLight(0xf4f2ee, 0x26302a, 0.6);
+    scene.add(houseLight);
+
+    /* concert show: a stage in the south stage pocket with its LED wall,
+       lighting trusses and moving heads, colour-chasing ribbon boards and
+       light-sticks round the bowl */
+    const showGroup = new THREE.Group();
+    const showTick = [];
+    {
+      const BEAM_COLORS = [0xff3bd4, 0x2fd8ff, 0xffb347, 0x8a5cff, 0xfff4e0];
+      const { x0, x1, z0, z1, top } = KTS_SHOW_STAGE;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top, z1 - z0),
+        new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.6 }));
+      deck.position.set((x0 + x1) / 2, top / 2, (z0 + z1) / 2);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, z1 - z0),
+        new THREE.MeshStandardMaterial({ color: 0x1a0d16, emissive: 0xff2d8a, emissiveIntensity: 0.9 }));
+      edge.position.set(x1 + 0.1, top - 0.05, (z0 + z1) / 2);
+      showGroup.add(deck, edge);
+
+      const rig = ktsShowRig();
+      showGroup.add(createTrusses(rig.trusses, shell.opening.y - 0.6));
+      const heads = createMovingHeads(rig.fixtures, { colors: BEAM_COLORS, length: 30, radius: 2.4 });
+      showGroup.add(heads.group);
+      showTick.push(heads.tick);
+
+      const liveMat = new THREE.MeshBasicMaterial({ map: liveScreen });
+      const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
+      const addScreen = (w, h, px, py, pz) => {
+        const screen = createScreen(w, h, liveMat, panelMat);
+        screen.position.set(px, py, pz); screen.rotation.y = Math.PI / 2;
+        showGroup.add(screen);
+      };
+      addScreen(z1 - z0 - 4, 8, x0 + 0.4, top + 4.2, (z0 + z1) / 2);
+      for (const side of [-1, 1]) addScreen(5, 7, x0 + 3, 6.5, side * (z1 + 2.8));
+      showTick.push((t) => liveMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
+
+      const chase = new THREE.Color();
+      showTick.push((t) => {
+        chase.setHSL((t * 0.08) % 1, 0.9, 0.62);
+        for (const mat of ribbonMats) mat.color.copy(chase);
+      });
+
+      const sticks = createLightsticks(placements, { fraction: 0.25, seed: 2025, colors: BEAM_COLORS.slice(0, 3), lift: 0.42, size: 0.14 });
+      showGroup.add(sticks.points);
+      showTick.push(sticks.tick);
+    }
+    scene.add(showGroup);
+    driveShow(scene, showGroup, showTick, (on) => {
+      houseLight.intensity = on ? 0.2 : 0.6;
+      boardMat.map = on ? liveScreen : houseScreen;
+      if (!on) for (const mat of ribbonMats) mat.color.setRGB(1, 1, 1);
+    });
 
     const labelGroup = addLabels(scene, placements);
 
@@ -462,6 +696,6 @@ export const kts = {
         : `${placement.tier} — Kai Tak Stadium`,
     });
 
-    return { placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, describe };
+    return { placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, describe };
   },
 };

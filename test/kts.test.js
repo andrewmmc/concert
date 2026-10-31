@@ -7,8 +7,14 @@ import {
   KTS_GATES,
   KTS_PDF_TOTALS,
   KTS_ROW_LABELS,
+  KTS_SEAT_MOSAIC,
   KTS_SECTION_IDS,
+  KTS_SHELL,
+  KTS_SHOW_STAGE,
   kts,
+  ktsBowlProfile,
+  ktsShowRig,
+  ktsTerraceRows,
   ktsAccessibleTotal,
   ktsPlacements,
   ktsRowHeight,
@@ -166,4 +172,90 @@ test('includes the upper gates called out by the plan', () => {
 test('does not expose the misc source drawing as a public URL', () => {
   assert.equal(kts.planUrl, undefined);
   for (const layout of kts.layouts) assert.equal(layout.planUrl, undefined);
+});
+
+const sectorOf = (p, bins) => Math.min(bins - 1, Math.floor(((Math.atan2(p.z, p.x) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * bins));
+
+test('paints every tier in the five-colour seat mosaic', () => {
+  const placements = ktsPlacements();
+  const mosaic = new Set(KTS_SEAT_MOSAIC.map((entry) => entry.color));
+  const bowl = placements.filter((p) => !p.accessible);
+  assert.ok(bowl.every((p) => mosaic.has(p.color)));
+  for (const tier of ['Inner Bowl', 'Lower Level', 'Upper Level']) {
+    const colors = new Set(bowl.filter((p) => p.tier === tier).map((p) => p.color));
+    assert.equal(colors.size, KTS_SEAT_MOSAIC.length, `${tier} uses the full mosaic`);
+  }
+  for (const { color, weight } of KTS_SEAT_MOSAIC) {
+    const share = bowl.filter((p) => p.color === color).length / bowl.length;
+    assert.ok(Math.abs(share - weight) < 0.01, `${color} share ${share}`);
+  }
+  assert.ok(placements.filter((p) => p.accessible).every((p) => !mosaic.has(p.color)));
+});
+
+test('lofts one stepped terrace per tier through its rows, front to back', () => {
+  const placements = ktsPlacements();
+  const groups = ktsTerraceRows(placements);
+  assert.deepEqual(groups.map((group) => group.name), ['inner', 'lower', 'upper']);
+  for (const group of groups) {
+    assert.ok(group.rows.length > 5);
+    for (let k = 1; k < group.rows.length; k++) assert.ok(group.rows[k].y > group.rows[k - 1].y);
+    assert.ok(group.rows.every((row) => row.r.length === KTS_SHELL.bins));
+  }
+  const lower = groups[1];
+  assert.equal(lower.rows[0].y, ktsRowHeight(216, 'A'));
+  assert.equal(lower.rows.at(-1).y, ktsRowHeight(236, 'YY'));
+  assert.equal(groups[2].base, KTS_SHELL.upperBaseY);
+  assert.ok(groups[2].rows[0].y > KTS_SHELL.upperBaseY);
+});
+
+test('fits the suite ring, Level 5 and the roof round the seats', () => {
+  const placements = ktsPlacements();
+  const { bins } = KTS_SHELL;
+  const profile = ktsBowlProfile(placements);
+  for (const p of placements) {
+    const b = sectorOf(p, bins);
+    const r = Math.hypot(p.x, p.z);
+    if (p.sec < 500) assert.ok(r < profile.lowerBack[b], `${p.sec}-${p.row}-${p.seat} inside the Level 2 back wall`);
+    else {
+      assert.ok(r > profile.upperFront[b] && r < profile.upperBack[b], `${p.sec}-${p.row}-${p.seat} within Level 5`);
+      assert.ok(p.y < KTS_SHELL.roofEdgeY - 1);
+    }
+  }
+  const lowerTop = Math.max(...placements.filter((p) => p.sec < 500).map((p) => p.y));
+  const upperFront = Math.min(...placements.filter((p) => p.sec >= 500).map((p) => p.y));
+  assert.ok(lowerTop < KTS_SHELL.suitesY[0] && KTS_SHELL.suitesY[1] < upperFront);
+  // No Level 5 behind the south stand (-X), where the glass wall stands.
+  assert.ok(Number.isNaN(profile.upperFront[bins / 2]));
+  assert.ok(Number.isFinite(profile.upperFront[0]) && Number.isFinite(profile.upperFront[bins / 4]));
+  // The retractable roof opening stays inside Level 5.
+  const { a, b } = KTS_SHELL.opening;
+  assert.ok(a < profile.upperFront[0] && b < profile.upperFront[bins / 4] && b < profile.upperFront[(3 * bins) / 4]);
+});
+
+test('sets the show stage in the south stage pocket with its rig aimed up the pitch', () => {
+  const { x0, x1, z0, z1 } = KTS_SHOW_STAGE;
+  assert.ok(x0 < x1 && x1 < 0 && z0 < 0 && z1 > 0);
+  const { trusses, fixtures } = ktsShowRig();
+  assert.equal(trusses.length, 3);
+  for (const f of fixtures) {
+    assert.ok(f.dirX > 0);
+    assert.ok(f.x >= x0 && f.x <= x1 && f.z > z0 && f.z < z1);
+    assert.ok(f.y < KTS_SHELL.opening.y);
+  }
+  assert.equal(kts.showEffects, true);
+});
+
+test('hangs the end videoboards under the retractable roof, clear of the sightlines behind them', () => {
+  const { w, h, x, y } = KTS_SHELL.screen;
+  assert.deepEqual([w, h].map((v) => Math.round(v * 2.33)), [28, 13]);
+  assert.ok(x < KTS_SHELL.opening.a && y + h / 2 < KTS_SHELL.retractableY - 0.2);
+  const bottom = y - h / 2;
+  const behind = ktsPlacements().filter((p) => p.sec >= 500 && Math.abs(p.x) > x && Math.abs(p.z) < w / 2);
+  assert.ok(behind.length > 500);
+  for (const p of behind) {
+    // Seated eye to the centre spot, where the line passes the board.
+    const f = x / Math.abs(p.x);
+    const sightline = (p.y + 0.55) * f + 0.5 * (1 - f);
+    assert.ok(sightline < bottom, `${p.sec}-${p.row}-${p.seat} sees under the board`);
+  }
 });
