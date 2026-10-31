@@ -138,6 +138,246 @@ export function createLightBeam(color, length, radius, opacity = 0.14) {
   }));
 }
 
+// Stable value in [0, 1) for a string key (FNV-1a).
+export function hashUnit(key) {
+  let h = 0x811c9dc5;
+  const text = String(key);
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+// Colour picked by weight from [{ color, weight }] for a stable key, for seat
+// bowls fitted in a random multi-colour mosaic.
+export function mosaicColor(palette, key) {
+  const total = palette.reduce((sum, entry) => sum + entry.weight, 0);
+  let pick = hashUnit(key) * total;
+  for (const entry of palette) {
+    pick -= entry.weight;
+    if (pick < 0) return entry.color;
+  }
+  return palette[palette.length - 1].color;
+}
+
+// Adds a straight truss from (x0, z0) to (x1, z1) at height y to `rig`
+// ({ trusses, fixtures }), hanging a moving head every ~`spacing` along it.
+// `aim(x, z)` gives each fixture's horizontal aim; a side of a closed loop
+// leaves its end fixture to the next side.
+export function hangTruss(rig, x0, z0, x1, z1, y, spacing, aim, closed = false) {
+  rig.trusses.push({ x0, z0, x1, z1, y });
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const count = Math.max(2, Math.round(length / spacing) + 1);
+  for (let i = 0; i < count - (closed ? 1 : 0); i++) {
+    const f = i / (count - 1);
+    const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
+    const [dx, dz] = aim(x, z);
+    const n = Math.hypot(dx, dz) || 1;
+    rig.fixtures.push({ x, y, z, dirX: dx / n, dirZ: dz / n, phase: rig.fixtures.length * 0.9 });
+  }
+  return rig;
+}
+
+// Silver box trusses for `trusses` with hoist chains up to `topY`.
+export function createTrusses(trusses, topY) {
+  const group = new THREE.Group();
+  group.add(createBoxInstances(trusses.map(({ x0, z0, x1, z1, y }) => ({
+    x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, yaw: Math.atan2(x1 - x0, z1 - z0),
+    w: 0.5, h: 0.5, d: Math.hypot(x1 - x0, z1 - z0) + 0.5,
+  })), new THREE.MeshStandardMaterial({ color: 0x9aa1ab, roughness: 0.45, metalness: 0.7 })));
+  const chains = [];
+  for (const { x0, z0, x1, z1, y } of trusses) {
+    for (const [cx, cz] of [[x0, z0], [x1, z1]]) chains.push(new THREE.Vector3(cx, y, cz), new THREE.Vector3(cx, topY, cz));
+  }
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(chains),
+    new THREE.LineBasicMaterial({ color: 0x6b717b })));
+  return group;
+}
+
+// Moving-head fixtures with additive beams that sweep and change colour on
+// each cue; returns { group, tick(seconds) }.
+export function createMovingHeads(fixtures, { colors, length = 22, radius = 2.1, cueSeconds = 4 }) {
+  const group = new THREE.Group();
+  const headGeo = new THREE.BoxGeometry(0.45, 0.5, 0.45);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.6 });
+  const lensGeo = new THREE.SphereGeometry(0.16, 10, 8);
+  const beams = fixtures.map((f, i) => {
+    const head = new THREE.Mesh(headGeo, headMat);
+    head.position.set(f.x, f.y - 0.5, f.z);
+    const beam = createLightBeam(colors[i % colors.length], length, radius);
+    beam.position.set(f.x, f.y - 0.75, f.z);
+    const lens = new THREE.Mesh(lensGeo, new THREE.MeshBasicMaterial({ color: beam.material.color }));
+    lens.position.copy(beam.position);
+    group.add(head, beam, lens);
+    return { f, i, beam, lens };
+  });
+  const tick = (t) => {
+    const cue = Math.floor(t / cueSeconds);
+    for (const { f, i, beam, lens } of beams) {
+      const tilt = 0.55 + 0.3 * Math.sin(t * 0.8 + f.phase);
+      const pan = 0.35 * Math.sin(t * 0.55 + f.phase * 1.7);
+      const ax = f.dirX * Math.cos(pan) - f.dirZ * Math.sin(pan);
+      const az = f.dirX * Math.sin(pan) + f.dirZ * Math.cos(pan);
+      beam.rotation.set(-az * tilt, 0, ax * tilt);
+      beam.material.color.setHex(colors[(i + cue) % colors.length]);
+      lens.material.color.copy(beam.material.color);
+    }
+  };
+  return { group, tick };
+}
+
+// Glowing light-sticks and phone torches held up above a deterministic share
+// of the seats; returns { points, tick(seconds) }.
+export function createLightsticks(placements, { fraction, seed, colors, lift = 1.05, size = 0.22 }) {
+  const picked = pickLightsticks(placements, fraction, seed);
+  const positions = new Float32Array(picked.length * 3);
+  const tints = new Float32Array(picked.length * 3);
+  const tint = new THREE.Color();
+  picked.forEach((index, k) => {
+    const p = placements[index];
+    positions.set([p.x, p.y + lift, p.z], k * 3);
+    tint.setHex(k % 5 === 0 ? 0xfff6e6 : colors[k % colors.length]);
+    tints.set([tint.r, tint.g, tint.b], k * 3);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+  const glow = document.createElement('canvas'); glow.width = glow.height = 64;
+  const g = glow.getContext('2d');
+  const halo = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  halo.addColorStop(0, 'rgba(255,255,255,1)'); halo.addColorStop(0.25, 'rgba(255,255,255,0.85)');
+  halo.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = halo; g.fillRect(0, 0, 64, 64);
+  const material = new THREE.PointsMaterial({
+    size, map: new THREE.CanvasTexture(glow), vertexColors: true, transparent: true, opacity: 0.9,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const points = new THREE.Points(geometry, material);
+  return { points, tick: (t) => { material.opacity = 0.7 + 0.25 * Math.sin(t * 3.3); } };
+}
+
+// LED screen of w × h facing +Z on a dark backing box.
+export function createScreen(w, h, faceMaterial, backMaterial) {
+  const screen = new THREE.Group();
+  const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.3), backMaterial);
+  back.position.z = -0.16;
+  screen.add(back, new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMaterial));
+  return screen;
+}
+
+// While `showGroup` is visible, runs every tick(seconds) each frame;
+// `setHouse(showOn)` runs every frame so house lights can dim for the show.
+export function driveShow(scene, showGroup, ticks, setHouse = () => {}) {
+  return addFrameHook(scene, () => {
+    setHouse(showGroup.visible);
+    if (!showGroup.visible) return;
+    const t = performance.now() / 1000;
+    for (const tick of ticks) tick(t);
+  });
+}
+
+// Mean, minimum and maximum horizontal radius of `points` in each of `bins`
+// equal angular sectors round the origin (NaN where a sector is empty).
+export function radialBins(points, bins) {
+  const sum = new Float64Array(bins), count = new Uint32Array(bins);
+  const min = new Float64Array(bins).fill(Infinity), max = new Float64Array(bins).fill(-Infinity);
+  for (const p of points) {
+    const theta = Math.atan2(p.z, p.x);
+    const b = Math.min(bins - 1, Math.floor(((theta + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * bins));
+    const r = Math.hypot(p.x, p.z);
+    sum[b] += r; count[b]++;
+    if (r < min[b]) min[b] = r;
+    if (r > max[b]) max[b] = r;
+  }
+  const out = (values) => Array.from(values, (v, b) => (count[b] ? v : NaN));
+  return { mean: out(Array.from(sum, (s, b) => s / (count[b] || 1))), min: out(min), max: out(max) };
+}
+
+// Fills runs of at most `maxGap` NaN sectors in a circular profile by linear
+// interpolation between their neighbours.
+export function fillProfileGaps(profile, maxGap = 2) {
+  const n = profile.length, out = profile.slice();
+  for (let b = 0; b < n; b++) {
+    if (Number.isFinite(out[b])) continue;
+    let back = 1, ahead = 1;
+    while (back <= maxGap && !Number.isFinite(profile[(b - back + n) % n])) back++;
+    while (ahead <= maxGap && !Number.isFinite(profile[(b + ahead) % n])) ahead++;
+    if (back > maxGap || ahead > maxGap || back + ahead - 1 > maxGap) continue;
+    const a = profile[(b - back + n) % n], c = profile[(b + ahead) % n];
+    out[b] = a + (c - a) * back / (back + ahead);
+  }
+  return out;
+}
+
+// Lofted strip through rings of per-sector radii ({ r: number[], y }) round
+// the origin; sectors where a ring has no radius leave a hole.  Sector b is
+// drawn across its full width, so rings close round the bowl.
+export function profileStripGeo(rings) {
+  const bins = rings[0].r.length;
+  const pos = [], uv = [], idx = [];
+  rings.forEach((ring, k) => {
+    for (let b = 0; b <= bins; b++) {
+      const theta = (b / bins) * Math.PI * 2;
+      const r = ring.r[b % bins];
+      const ok = Number.isFinite(r);
+      const radius = ok ? r : 0;
+      pos.push(radius * Math.cos(theta), ring.y, radius * Math.sin(theta));
+      uv.push(b / bins, rings.length > 1 ? k / (rings.length - 1) : 0);
+    }
+  });
+  for (let k = 0; k < rings.length - 1; k++) {
+    for (let b = 0; b < bins; b++) {
+      const r = [rings[k].r[b], rings[k].r[(b + 1) % bins], rings[k + 1].r[b], rings[k + 1].r[(b + 1) % bins]];
+      if (!r.every(Number.isFinite)) continue;
+      const a = k * (bins + 1) + b, c = a + bins + 1;
+      idx.push(a, c, a + 1, c, c + 1, a + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Stepped terrace rings under seat rows: `rows` lists { y, r: number[] } from
+// front to back, with r the per-sector radius of that row (NaN where it has
+// no seats).  Each tread runs midway to its neighbours, risers climb between
+// treads and the front and back drop to `baseY`.
+export function terraceRings(rows, baseY) {
+  const bins = rows[0].r.length;
+  const edge = (k, side) => Array.from({ length: bins }, (_, b) => {
+    const r = rows[k].r[b];
+    if (!Number.isFinite(r)) return NaN;
+    const neighbour = rows[k + side]?.r[b];
+    if (Number.isFinite(neighbour)) return (r + neighbour) / 2;
+    const other = rows[k - side]?.r[b];
+    return Number.isFinite(other) ? r + (r - other) / 2 : r + side * 0.25;
+  });
+  const rings = [];
+  rows.forEach((row, k) => {
+    const front = edge(k, -1), back = edge(k, 1);
+    if (k === 0) rings.push({ r: front, y: baseY });
+    rings.push({ r: front, y: row.y }, { r: back, y: row.y });
+  });
+  rings.push({ r: edge(rows.length - 1, 1), y: baseY });
+  return rings;
+}
+
+// Canvas texture drawn by `draw(context, width, height)`.
+export function canvasTexture(width, height, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  draw(canvas.getContext('2d'), width, height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 // Instanced boxes from { x, y, z, yaw, w, h, d } entries centred on x/y/z.
 export function createBoxInstances(boxes, material) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, boxes.length);
