@@ -53,6 +53,12 @@ test('localizes seat references while preserving their identifiers', () => {
 
   assert.equal(localized.main, 'A 區 · C 行 · 12 號座位');
   assert.equal(localized.sub, '場地座位');
+
+  const restricted = describeSeat(TRADITIONAL_CHINESE, venue, { sec: 113, row: 'A', seat: 431, tier: 'Lower Bowl', zone: 'Restricted view' }, {
+    main: 'Sec 113 · Row A · Seat 431',
+    sub: 'Restricted view — Lower Bowl, Kai Tak Arena',
+  });
+  assert.equal(restricted.sub, '視線受阻區 — 下層看台');
 });
 
 test('uses the printed block rather than the internal section ID for multi-hall seats', () => {

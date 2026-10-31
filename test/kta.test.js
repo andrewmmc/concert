@@ -4,8 +4,15 @@ import test from 'node:test';
 import {
   KTA_BOWL_SECTIONS,
   KTA_FLOOR_BLOCKS,
+  KTA_HALL,
   KTA_OMITTED_ROWS,
+  KTA_RUNWAY,
+  KTA_SEAT_MOSAIC,
+  KTA_STAGE,
   kta,
+  ktaIsRestrictedView,
+  ktaShowRig,
+  ktaStandRows,
   ktaBowlPlacement,
   ktaIsWheelchairSeat,
   ktaPlacements,
@@ -16,6 +23,9 @@ import {
 } from '../src/venues/kta.js';
 import { getVenue, resolveLayout } from '../src/venues/index.js';
 
+const closeTo = (actual, expected, tolerance = 1e-9) => {
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≉ ${expected}`);
+};
 const range = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => first + i);
 const section = (id) => KTA_BOWL_SECTIONS.find((candidate) => candidate.id === id);
 const placement = (placements, sec, row, seat) =>
@@ -189,4 +199,80 @@ test('builds one unique placement per modelled seat', () => {
 test('does not expose misc reference images as public links', () => {
   assert.equal(kta.planUrl, undefined);
   for (const layout of kta.layouts) assert.equal(layout.planUrl, undefined);
+});
+
+test('paints the bowl in the emerald, charcoal and silver seat mosaic', () => {
+  const placements = ktaPlacements();
+  const mosaic = new Set(KTA_SEAT_MOSAIC.map((entry) => entry.color));
+  const bowl = placements.filter((p) => p.tier !== 'Arena Floor' && !p.accessible);
+  assert.ok(bowl.every((p) => mosaic.has(p.color)));
+  for (const { color, weight } of KTA_SEAT_MOSAIC) {
+    const share = bowl.filter((p) => p.color === color).length / bowl.length;
+    assert.ok(Math.abs(share - weight) < 0.03, `${color} share ${share}`);
+  }
+  const floorColors = new Set(placements.filter((p) => p.tier === 'Arena Floor').map((p) => p.color));
+  assert.equal(floorColors.size, 1);
+  assert.equal(mosaic.has([...floorColors][0]), false);
+  const accessible = placements.filter((p) => p.accessible);
+  assert.ok(accessible.every((p) => !mosaic.has(p.color)));
+  assert.deepEqual(kta.sides.map((side) => side.color).slice(0, 3), KTA_SEAT_MOSAIC.map((entry) => entry.color));
+});
+
+test('keeps the restricted-view seats of 102 and 113 as a seat zone', () => {
+  assert.equal(ktaIsRestrictedView(102, 31), true);
+  assert.equal(ktaIsRestrictedView(102, 44), true);
+  assert.equal(ktaIsRestrictedView(102, 47), false);
+  assert.equal(ktaIsRestrictedView(113, 444), true);
+  assert.equal(ktaIsRestrictedView(105, 121), false);
+  const placements = ktaPlacements();
+  const seat = placement(placements, 113, 'A', 431);
+  assert.equal(seat.restricted, true);
+  assert.equal(seat.zone, 'Restricted view');
+});
+
+test('encloses every seat and the stage inside the Grand Hall walls, under the roof trusses', () => {
+  const placements = ktaPlacements();
+  for (const p of placements) {
+    assert.ok(p.x > KTA_HALL.west && p.x < KTA_HALL.east, `${p.sec}-${p.row}-${p.seat} x`);
+    assert.ok(p.z > KTA_HALL.south && p.z < KTA_HALL.north, `${p.sec}-${p.row}-${p.seat} z`);
+    assert.ok(p.y + 1.3 < KTA_HALL.scoreboard.y - KTA_HALL.scoreboard.h / 2);
+  }
+  assert.ok(KTA_STAGE.x + KTA_STAGE.w / 2 < KTA_HALL.east);
+  assert.ok(KTA_RUNWAY.x + KTA_RUNWAY.w / 2 <= KTA_STAGE.x - KTA_STAGE.w / 2 + 1e-9);
+  assert.ok(KTA_HALL.deckY > KTA_HALL.trussY);
+  const upperTop = Math.max(...placements.filter((p) => p.stand === 'west-upper').map((p) => p.y));
+  const upperFront = Math.min(...placements.filter((p) => p.stand === 'west-upper').map((p) => p.y));
+  assert.ok(upperFront > KTA_HALL.westConcourseY && upperTop < 10);
+});
+
+test('lays a concrete tread under every stand row with aisle stairs only between seats', () => {
+  const placements = ktaPlacements();
+  const rows = ktaStandRows(placements);
+  const byKey = new Map(rows.map((row) => [`${row.stand}|${row.row}`, row]));
+  for (const p of placements) {
+    if (!p.stand) continue;
+    const row = byKey.get(`${p.stand}|${p.row}`);
+    const along = row.alongX ? p.x : p.z;
+    assert.ok(along > row.from && along < row.to, `${p.sec}-${p.row}-${p.seat} on its tread`);
+    assert.ok(row.aisles.every(([a, b]) => along < a || along > b), `${p.sec}-${p.row}-${p.seat} clear of the stairs`);
+    assert.equal(row.y, p.y);
+  }
+  // Two-seat aisles on the north stand, e.g. 45-46 and 75-76 in row A.
+  assert.ok(byKey.get('north|A').aisles.length >= 4);
+  assert.ok(rows.filter((row) => row.stand === 'west-upper').every((row) => row.base === KTA_HALL.westConcourseY));
+  assert.ok(rows.filter((row) => row.stand !== 'west-upper').every((row) => row.base === 0));
+});
+
+test('hangs the show rig over the stage and runway, aimed back at the audience', () => {
+  const { trusses, fixtures } = ktaShowRig();
+  assert.equal(trusses.length, 5);
+  assert.ok(fixtures.length >= 30);
+  const stageX0 = KTA_STAGE.x - KTA_STAGE.w / 2;
+  for (const f of fixtures) {
+    assert.ok(f.y > 9 && f.y < KTA_HALL.trussY, `fixture height ${f.y}`);
+    closeTo(Math.hypot(f.dirX, f.dirZ), 1);
+    if (f.x >= stageX0 + 0.5) assert.ok(f.dirX < 0, 'stage fixtures face the floor');
+    else assert.ok(Math.abs(f.dirZ) === 1, 'runway fixtures face the side stands');
+  }
+  assert.equal(kta.showEffects, true);
 });
