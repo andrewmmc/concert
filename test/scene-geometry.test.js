@@ -4,8 +4,11 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
+  addFrameHook,
   ceilingFade,
   createBoxInstances,
+  createLightBeam,
+  pickLightsticks,
   createSeatInstances,
   fitCameraPosition,
   getSeatSurroundingsView,
@@ -201,4 +204,37 @@ test('createBoxInstances sizes, places and turns each box', () => {
   const corner = new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix);
   closeTo(corner.x, -1);
   closeTo(corner.z, -1);
+});
+
+test('pickLightsticks picks a repeatable fraction of the audience', () => {
+  const placements = Array.from({ length: 4000 }, (_, i) => ({ i }));
+  const first = pickLightsticks(placements, 0.3, 42);
+  assert.deepEqual(pickLightsticks(placements, 0.3, 42), first);
+  assert.notDeepEqual(pickLightsticks(placements, 0.3, 43), first);
+  assert.ok(Math.abs(first.length / placements.length - 0.3) < 0.03);
+  assert.ok(first.every((index, k) => index >= 0 && index < 4000 && (k === 0 || index > first[k - 1])));
+  assert.deepEqual(pickLightsticks(placements, 0, 42), []);
+});
+
+test('createLightBeam points an open additive cone down from its apex', () => {
+  const beam = createLightBeam(0xff00ff, 20, 2);
+  beam.geometry.computeBoundingBox();
+  const { min, max } = beam.geometry.boundingBox;
+  closeTo(max.y, 0);
+  closeTo(min.y, -20);
+  closeTo(max.x, 2, 1e-3);
+  assert.equal(beam.material.blending, THREE.AdditiveBlending);
+  assert.equal(beam.material.depthWrite, false);
+});
+
+test('addFrameHook runs its callback with the rendering camera', () => {
+  const scene = new THREE.Group();
+  const camera = new THREE.PerspectiveCamera();
+  const seen = [];
+  const hook = addFrameHook(scene, (c) => seen.push(c));
+  assert.equal(hook.parent, scene);
+  assert.equal(hook.frustumCulled, false);
+  assert.equal(hook.material.colorWrite, false);
+  hook.onBeforeRender(null, scene, camera);
+  assert.deepEqual(seen, [camera]);
 });

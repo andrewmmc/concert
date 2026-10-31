@@ -12,7 +12,8 @@
 //     its aisle and seats 81-89 in the block after it
 import * as THREE from 'three';
 import {
-  addGround, addOutline, ceilingFade, createBoxInstances, createSeatInstances, makeRingR, ringStripGeo,
+  addFrameHook, addGround, addOutline, ceilingFade, createBoxInstances, createLightBeam, createSeatInstances,
+  makeRingR, pickLightsticks, ringStripGeo,
 } from '../scene.js';
 
 const DEG = Math.PI / 180;
@@ -530,6 +531,50 @@ export const INTERIOR = {
   cornerAngles: SIDE_CENTERS.map((center) => center + 45 * DEG),
 };
 
+// Invented advertisers for the illuminated boards; no real sponsors.
+export const SPONSOR_BOARDS = [
+  { zh: '香港體育館', en: 'HONG KONG COLISEUM' },
+  { zh: '東港銀行', en: 'EASTPORT BANK' },
+  { zh: '誠信保險', en: 'TRUSTLIFE INSURANCE' },
+  { zh: '維港電訊', en: 'HARBOURTEL' },
+];
+
+// Concert lighting rig: trusses hung over the stage with moving-head
+// fixtures along them.  Each fixture aims away from the stage (dirX/dirZ)
+// towards the audience it washes.
+export function hkcShowRig(layout = 'center-stage') {
+  const trusses = [];
+  const fixtures = [];
+  const addTruss = (x0, z0, x1, z1, y, spacing, aim, closed = false) => {
+    trusses.push({ x0, z0, x1, z1, y });
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const count = Math.max(2, Math.round(length / spacing) + 1);
+    // A side of a closed loop leaves its end fixture to the next side.
+    for (let i = 0; i < count - (closed ? 1 : 0); i++) {
+      const f = i / (count - 1);
+      const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
+      const [dx, dz] = aim(x, z);
+      const n = Math.hypot(dx, dz) || 1;
+      fixtures.push({ x, y, z, dirX: dx / n, dirZ: dz / n, phase: fixtures.length * 0.9 });
+    }
+  };
+  if (layout === 'end-stage') {
+    const { w, d, z } = END_STAGE_STAGE;
+    const hx = w / 2 + 1, y = 12;
+    for (const tz of [z - d / 2 + 1.5, z, z + d / 2 + 1.5]) {
+      addTruss(-hx, tz, hx, tz, y, 2.6, (x) => [x / hx * 0.6, 1]);
+    }
+  } else {
+    const hx = 11, hz = 9, y = 14;
+    const outward = (x, z) => [x, z];
+    addTruss(-hx, -hz, hx, -hz, y, 3, outward, true);
+    addTruss(hx, -hz, hx, hz, y, 3, outward, true);
+    addTruss(hx, hz, -hx, hz, y, 3, outward, true);
+    addTruss(-hx, hz, -hx, -hz, y, 3, outward, true);
+  }
+  return { trusses, fixtures };
+}
+
 export const hkc = {
   id: 'hkc',
   name: 'Hong Kong Coliseum',
@@ -537,6 +582,7 @@ export const hkc = {
   subtitle: 'Centre Stage 360° configuration',
   dims: 'Arena 40 m × 40 m · ceiling 23 m · inverted-pyramid roof 41 m',
   planUrl: 'https://www.lcsd.gov.hk/en/hkc/common/form/hkc_center_stage.pdf',
+  showEffects: true,
   defaultLayout: 'center-stage',
   layouts: [
     {
@@ -651,16 +697,24 @@ export const hkc = {
     scene.add(new THREE.Mesh(strip([{ S: backS, y: topRow.y }, { S: backS, y: INTERIOR.deckY }]),
       new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 1, side: THREE.BackSide })));
     {
-      const c = document.createElement('canvas'); c.width = 1280; c.height = 128;
+      // One 512 × 128 panel per board, about 4 m × 1 m round the ring.
+      const panelW = 512;
+      const c = document.createElement('canvas'); c.width = panelW * SPONSOR_BOARDS.length; c.height = 128;
       const x = c.getContext('2d');
-      x.fillStyle = '#111215'; x.fillRect(0, 0, 1280, 128);
-      x.fillStyle = '#d4202b'; x.fillRect(28, 10, 1224, 108);
-      x.fillStyle = '#fff4ef'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = '800 70px system-ui, "PingFang HK", "Noto Sans TC", sans-serif';
-      x.fillText('香港體育館  HONG KONG COLISEUM', 640, 66);
+      x.fillStyle = '#111215'; x.fillRect(0, 0, c.width, 128);
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      SPONSOR_BOARDS.forEach((board, i) => {
+        const left = i * panelW;
+        x.fillStyle = '#d4202b'; x.fillRect(left + 10, 8, panelW - 20, 112);
+        x.fillStyle = '#fff4ef';
+        x.font = '800 54px system-ui, "PingFang HK", "Noto Sans TC", sans-serif';
+        x.fillText(board.zh, left + panelW / 2, 50);
+        x.font = '700 26px system-ui, sans-serif';
+        x.fillText(board.en, left + panelW / 2, 98);
+      });
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 4; tex.colorSpace = THREE.SRGBColorSpace;
-      scene.add(new THREE.Mesh(ringStripGeo(ringR, [{ S: backS - 0.05, y: 20.3 }, { S: backS - 0.05, y: 21.3 }], 640, 0, Math.PI * 2, 32),
+      scene.add(new THREE.Mesh(ringStripGeo(ringR, [{ S: backS - 0.05, y: 20.3 }, { S: backS - 0.05, y: 21.3 }], 640, 0, Math.PI * 2, 27),
         new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide })));
     }
 
@@ -702,6 +756,8 @@ export const hkc = {
         x.fillStyle = '#12a150'; x.fillRect(176, 12, 160, 62);
         x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
         x.font = '800 34px system-ui, "PingFang HK", sans-serif'; x.fillText('出口 EXIT', 256, 44);
+        const sponsor = SPONSOR_BOARDS[2];
+        x.font = '700 26px system-ui, "PingFang HK", sans-serif'; x.fillText(`${sponsor.zh}  ${sponsor.en}`, 256, 107);
         const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
         return tex;
       })();
@@ -988,8 +1044,125 @@ export const hkc = {
     }
     scene.add(roofGroup);
 
-    // Warm house lights from the roof so the far stands keep their colour.
-    scene.add(new THREE.HemisphereLight(0xfff1dc, 0x2a2620, 0.75));
+    // Warm house lights from the roof so the far stands keep their colour;
+    // dimmed while the show effects run.
+    const houseLight = new THREE.HemisphereLight(0xfff1dc, 0x2a2620, 0.75);
+    scene.add(houseLight);
+
+    /* concert show: lighting rig with moving-head beams, LED screens and
+       light-sticks in the crowd (toggled through showGroup) */
+    const showGroup = new THREE.Group();
+    const showTick = [];
+    {
+      const BEAM_COLORS = [0xff3bd4, 0x2fd8ff, 0xffb347, 0x8a5cff, 0xfff4e0];
+      const rig = hkcShowRig(layoutId);
+      const trussMat = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, roughness: 0.45, metalness: 0.7 });
+      const trussBoxes = rig.trusses.map(({ x0, z0, x1, z1, y }) => ({
+        x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, yaw: Math.atan2(x1 - x0, z1 - z0),
+        w: 0.5, h: 0.5, d: Math.hypot(x1 - x0, z1 - z0) + 0.5,
+      }));
+      showGroup.add(createBoxInstances(trussBoxes, trussMat));
+      const chains = [];
+      for (const { x0, z0, x1, z1, y } of rig.trusses) {
+        for (const [cx, cz] of [[x0, z0], [x1, z1]]) chains.push(new THREE.Vector3(cx, y, cz), new THREE.Vector3(cx, INTERIOR.ceilingY, cz));
+      }
+      showGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(chains),
+        new THREE.LineBasicMaterial({ color: 0x6b717b })));
+
+      const headGeo = new THREE.BoxGeometry(0.45, 0.5, 0.45);
+      const headMat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.6 });
+      const beams = rig.fixtures.map((f, i) => {
+        const head = new THREE.Mesh(headGeo, headMat);
+        head.position.set(f.x, f.y - 0.5, f.z);
+        const beam = createLightBeam(BEAM_COLORS[i % BEAM_COLORS.length], 22, 2.1);
+        beam.position.set(f.x, f.y - 0.75, f.z);
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: beam.material.color }));
+        lens.position.copy(beam.position);
+        showGroup.add(head, beam, lens);
+        return { f, i, beam, lens };
+      });
+      showTick.push((t) => {
+        const cue = Math.floor(t / 4);
+        for (const { f, i, beam, lens } of beams) {
+          const tilt = 0.55 + 0.3 * Math.sin(t * 0.8 + f.phase);
+          const pan = 0.35 * Math.sin(t * 0.55 + f.phase * 1.7);
+          const ax = f.dirX * Math.cos(pan) - f.dirZ * Math.sin(pan);
+          const az = f.dirX * Math.sin(pan) + f.dirZ * Math.cos(pan);
+          beam.rotation.set(-az * tilt, 0, ax * tilt);
+          beam.material.color.setHex(BEAM_COLORS[(i + cue) % BEAM_COLORS.length]);
+          lens.material.color.copy(beam.material.color);
+        }
+      });
+
+      /* LED screens: a four-sided cube over the centre stage, or a backdrop
+         wall and two side screens for the end stage */
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 576;
+      const x = c.getContext('2d');
+      const grad = x.createLinearGradient(0, 0, 1024, 576);
+      grad.addColorStop(0, '#3a0d5c'); grad.addColorStop(0.55, '#b0136b'); grad.addColorStop(1, '#ff7a3d');
+      x.fillStyle = grad; x.fillRect(0, 0, 1024, 576);
+      x.textAlign = 'center'; x.fillStyle = '#ffffff';
+      x.font = '900 120px system-ui, sans-serif'; x.fillText('LIVE', 512, 270);
+      x.font = '800 54px system-ui, "PingFang HK", sans-serif'; x.fillText('紅館演唱會 2026', 512, 360);
+      x.font = '600 34px system-ui, sans-serif'; x.fillStyle = '#ffe3f2'; x.fillText('HONG KONG COLISEUM', 512, 420);
+      const showTex = new THREE.CanvasTexture(c); showTex.colorSpace = THREE.SRGBColorSpace;
+      const screenMat = new THREE.MeshBasicMaterial({ map: showTex });
+      const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
+      const addScreen = (w, h, px, py, pz, rotY) => {
+        const screen = new THREE.Group();
+        screen.position.set(px, py, pz); screen.rotation.y = rotY;
+        const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.3), panelMat);
+        back.position.z = -0.16;
+        screen.add(back, new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat));
+        showGroup.add(screen);
+      };
+      if (endStage) {
+        const { w, d, z } = END_STAGE_STAGE;
+        addScreen(w - 2, 7, 0, 1.32 + 3.6, z - d / 2 + 0.4, 0);
+        for (const sx of [-1, 1]) addScreen(4.5, 6.5, sx * (w / 2 + 3.2), 7.5, z + 1, 0);
+      } else {
+        const cw = 8, ch = 4.5, cy = 18.5;
+        for (let k = 0; k < 4; k++) {
+          const a = k * Math.PI / 2;
+          addScreen(cw, ch, Math.sin(a) * cw / 2, cy, Math.cos(a) * cw / 2, a);
+        }
+      }
+      showTick.push((t) => screenMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
+
+      /* light-sticks and phone torches across the audience */
+      const picked = pickLightsticks(placements, 0.32, 1983);
+      const stickPos = new Float32Array(picked.length * 3);
+      const stickCol = new Float32Array(picked.length * 3);
+      const stickColor = new THREE.Color();
+      picked.forEach((index, k) => {
+        const p = placements[index];
+        stickPos.set([p.x, p.y + 1.05, p.z], k * 3);
+        stickColor.setHex(k % 5 === 0 ? 0xfff6e6 : BEAM_COLORS[k % 3]);
+        stickCol.set([stickColor.r, stickColor.g, stickColor.b], k * 3);
+      });
+      const stickGeo = new THREE.BufferGeometry();
+      stickGeo.setAttribute('position', new THREE.Float32BufferAttribute(stickPos, 3));
+      stickGeo.setAttribute('color', new THREE.Float32BufferAttribute(stickCol, 3));
+      const glow = document.createElement('canvas'); glow.width = glow.height = 64;
+      const gx = glow.getContext('2d');
+      const halo = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      halo.addColorStop(0, 'rgba(255,255,255,1)'); halo.addColorStop(0.25, 'rgba(255,255,255,0.85)');
+      halo.addColorStop(1, 'rgba(255,255,255,0)');
+      gx.fillStyle = halo; gx.fillRect(0, 0, 64, 64);
+      const stickMat = new THREE.PointsMaterial({
+        size: 0.22, map: new THREE.CanvasTexture(glow), vertexColors: true, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      showGroup.add(new THREE.Points(stickGeo, stickMat));
+      showTick.push((t) => { stickMat.opacity = 0.7 + 0.25 * Math.sin(t * 3.3); });
+    }
+    scene.add(showGroup);
+    addFrameHook(scene, () => {
+      houseLight.intensity = showGroup.visible ? 0.3 : 0.75;
+      if (!showGroup.visible) return;
+      const t = performance.now() / 1000;
+      for (const tick of showTick) tick(t);
+    });
 
     /* side labels */
     const labelGroup = new THREE.Group();
@@ -1012,6 +1185,6 @@ export const hkc = {
 
     const describe = (p) => ({ main: `Sec ${p.sec} · Row ${p.row} · Seat ${p.seat}`, sub: `${p.zone || SIDES[p.side].name} — ${p.tier}` });
 
-    return { placements, seats, baseColors, seatIndex, wpMeshes, stage, roofGroup, labelGroup, describe };
+    return { placements, seats, baseColors, seatIndex, wpMeshes, stage, roofGroup, labelGroup, showGroup, describe };
   },
 };

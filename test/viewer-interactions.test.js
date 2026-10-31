@@ -46,7 +46,7 @@ function element() {
   };
 }
 
-function viewerFixture({ phone = false } = {}) {
+function viewerFixture({ phone = false, showGroup } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -63,7 +63,7 @@ function viewerFixture({ phone = false } = {}) {
   ];
   const model = {
     ...sceneHelpers.createSeatInstances(placements, { boxes: [{ size: [0.5, 0.1, 0.3] }] }),
-    placements, wpMeshes: [], roofGroup: new THREE.Group(), labelGroup: new THREE.Group(),
+    placements, wpMeshes: [], roofGroup: new THREE.Group(), labelGroup: new THREE.Group(), showGroup,
     stage: new THREE.Mesh(new THREE.BoxGeometry(10, 1.2, 6)),
     describe: (seat) => ({ main: `Seat ${seat.seat}`, sub: 'Floor' }),
   };
@@ -201,3 +201,23 @@ for (const phone of [false, true]) {
     assert.equal(viewer.engine.controls.maxPolarAngle, Math.PI * 0.495);
   });
 }
+
+test('the show effects switch shows and hides the venue show group', () => {
+  const showGroup = new THREE.Group();
+  const viewer = viewerFixture({ showGroup });
+  const input = viewer.query('[data-setting="show-effects"]');
+  assert.equal(showGroup.visible, false);
+  input.checked = true;
+  input.emit('change');
+  assert.equal(showGroup.visible, true);
+  input.checked = false;
+  input.emit('change');
+  assert.equal(showGroup.visible, false);
+});
+
+test('venues without show effects ignore the switch', () => {
+  const viewer = viewerFixture();
+  const input = viewer.query('[data-setting="show-effects"]');
+  input.checked = true;
+  assert.doesNotThrow(() => input.emit('change'));
+});

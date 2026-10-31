@@ -101,6 +101,43 @@ export function ceilingFade(cameraY, solidBelow, clearAbove) {
   return Math.min(1, Math.max(0, (clearAbove - cameraY) / (clearAbove - solidBelow)));
 }
 
+// Calls `callback(camera)` once per rendered frame while `scene` is drawn,
+// via an invisible, never-culled mesh.
+export function addFrameHook(scene, callback) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3));
+  const hook = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
+  hook.frustumCulled = false;
+  hook.onBeforeRender = (_renderer, _scene, camera) => callback(camera);
+  scene.add(hook);
+  return hook;
+}
+
+// Deterministic subset (about `fraction`) of placement indices, e.g. the
+// seats holding up a light-stick or phone torch during a show.
+export function pickLightsticks(placements, fraction, seed = 1) {
+  let state = seed >>> 0;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const picked = [];
+  placements.forEach((_, index) => { if (random() < fraction) picked.push(index); });
+  return picked;
+}
+
+// Open cone of additive light with its apex at the origin, pointing down -Y.
+export function createLightBeam(color, length, radius, opacity = 0.14) {
+  const geometry = new THREE.ConeGeometry(radius, length, 20, 1, true);
+  geometry.translate(0, -length / 2, 0);
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  }));
+}
+
 // Instanced boxes from { x, y, z, yaw, w, h, d } entries centred on x/y/z.
 export function createBoxInstances(boxes, material) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, boxes.length);

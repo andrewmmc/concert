@@ -120,6 +120,10 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
           <label class="switch"><input type="checkbox" data-setting="roof" checked /><span class="slider"></span></label></div>
         <div class="setting-row"><span data-i18n="sideLabels">{t('sideLabels')}</span>
           <label class="switch"><input type="checkbox" data-setting="labels" checked /><span class="slider"></span></label></div>
+        {'showEffects' in venue && venue.showEffects && (
+          <div class="setting-row"><span data-i18n="showEffects">{t('showEffects')}</span>
+            <label class="switch"><input type="checkbox" data-setting="show-effects" checked /><span class="slider"></span></label></div>
+        )}
       </div>
 
       {planUrl && (
