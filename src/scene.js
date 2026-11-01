@@ -1055,11 +1055,11 @@ export function createConcertCrowd({ placements, crowd: spec = {}, stage, showGr
     group.add(deck);
   }
 
-  // Light-stick colours live in each arm mesh's instanceColor (stick k of a
-  // mesh starts as CROWD_LIGHTSTICK_COLORS[k % 4]); `showTicks` run every
-  // frame while the show is on, e.g. to repaint them for a colour theme.
+  // Light-stick colours live in each arm mesh's instanceColor and follow the
+  // shared light-stick theme, repainted by `showTicks` while the show is on.
   const lightsticks = armMeshes.filter((arms) => arms.instanceColor).map((arms) => arms.instanceColor);
   const showTicks = [];
+  for (const attr of lightsticks) { const sync = lightstickPainter(attr, CROWD_LIGHTSTICK_COLORS); sync(); showTicks.push(sync); }
 
   addFrameHook(group, () => {
     const t = performance.now() / 1000;

@@ -8,6 +8,9 @@ import {
   CROWD_POSES,
   createConcertCrowd,
   crowdSeatIndices,
+  DEFAULT_LIGHTSTICK_THEME,
+  lightstickColor,
+  setLightstickTheme,
   getSeatView,
   sightlineBlockers,
   standingSpots,
@@ -213,7 +216,7 @@ test('crowd light-sticks keep per-instance colours and show-time ticks for theme
     assert.ok(attribute.count > 0);
     for (const k of [0, 1, 2, 3, 7]) {
       colour.fromBufferAttribute(attribute, k);
-      assert.equal(colour.getHex(), new THREE.Color(CROWD_LIGHTSTICK_COLORS[k % CROWD_LIGHTSTICK_COLORS.length]).getHex());
+      assert.equal(colour.getHex(), lightstickColor(k, CROWD_LIGHTSTICK_COLORS));
     }
   }
   const hook = crowd.group.children.find((child) => child.onBeforeRender && child.frustumCulled === false);
@@ -226,7 +229,34 @@ test('crowd light-sticks keep per-instance colours and show-time ticks for theme
   hook.onBeforeRender(null, null, null);
   assert.equal(calls.length, 1);
   assert.ok(crowd.meshes.filter((m) => m.name.endsWith('-arms')).every((m) => m.visible), 'arms raised for the show');
-  crowd.showTicks.length = 0;
+  crowd.showTicks.pop();
+});
+
+test('crowd light-sticks follow the shared light-stick theme live', (t) => {
+  t.after(() => setLightstickTheme(DEFAULT_LIGHTSTICK_THEME));
+  const { model, crowd } = builtModels().find((m) => m.key === 'hkc/center-stage');
+  const hook = crowd.group.children.find((child) => child.onBeforeRender && child.frustumCulled === false);
+  const colour = new THREE.Color();
+  const sticks = (attribute) => Array.from({ length: attribute.count }, (_, k) => colour.fromBufferAttribute(attribute, k).getHex());
+  model.showGroup.visible = true;
+
+  setLightstickTheme('green');
+  hook.onBeforeRender(null, null, null);
+  for (const attribute of crowd.lightsticks) {
+    assert.ok(sticks(attribute).every((hex) => hex === 0x22e06b));
+  }
+
+  setLightstickTheme('#12ab34');
+  model.showGroup.visible = false;
+  hook.onBeforeRender(null, null, null);
+  assert.ok(sticks(crowd.lightsticks[0]).every((hex) => hex === 0x22e06b), 'no repaint while the show is off');
+  model.showGroup.visible = true;
+  hook.onBeforeRender(null, null, null);
+  assert.ok(sticks(crowd.lightsticks[0]).every((hex) => hex === 0x12ab34));
+
+  setLightstickTheme(DEFAULT_LIGHTSTICK_THEME);
+  hook.onBeforeRender(null, null, null);
+  assert.deepEqual(sticks(crowd.lightsticks[0]).slice(0, 6), [0, 1, 2, 3, 4, 5].map((k) => lightstickColor(k, CROWD_LIGHTSTICK_COLORS)));
 });
 
 test('figures are scaled to a seated or standing human height', () => {
