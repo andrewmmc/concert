@@ -276,8 +276,14 @@ test('builds searchable infill seats, finite labels, and one pickable stage mesh
   }
 });
 
-test('seats the stands in charcoal tip-up seats and the floor in black chairs', () => {
+test('seats the stands in purple tip-up seats and the floor in black chairs', () => {
   assert.notEqual(AWE_SEAT_COLORS.stand, AWE_SEAT_COLORS.floor);
+  const hsl = (hex) => new THREE.Color(hex).getHSL({}, THREE.SRGBColorSpace);
+  const stand = hsl(AWE_SEAT_COLORS.stand), floor = hsl(AWE_SEAT_COLORS.floor);
+  assert.ok(stand.h > 0.72 && stand.h < 0.85, `stand hue ${stand.h} is purple`);
+  assert.ok(stand.s > 0.2, 'stand seats are clearly coloured, not grey');
+  assert.ok(floor.s < 0.15 && floor.l < 0.2, 'floor chairs stay near-black');
+  assert.equal(awe.sides.find((side) => side.name === 'Stand seats').color, AWE_SEAT_COLORS.stand);
   for (const p of placements) {
     assert.equal(p.color, typeof p.sec === 'number' ? AWE_SEAT_COLORS.stand : AWE_SEAT_COLORS.floor);
   }
