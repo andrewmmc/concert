@@ -2,8 +2,8 @@
 
 ## Project overview
 
-This repository contains an interactive 3D seating-plan viewer for Hong Kong
-concert venues. It uses Astro 5, Three.js, and native JavaScript ES modules.
+This repository contains an interactive 3D seating-plan viewer for Hong Kong and
+Macau concert venues. It uses Astro 5, Three.js, and native JavaScript ES modules.
 Keep changes focused and preserve the existing lightweight setup.
 
 The site is viewer-focused: `/` is a venue picker with one card per registered
