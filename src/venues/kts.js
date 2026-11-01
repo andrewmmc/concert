@@ -472,7 +472,7 @@ export function ktsRoofOpacity({ x, y, z }) {
   const inOpening = roof === null && ringExtent(x, z, ktsRoofRing(1)) < 1;
   if ((roof !== null && y < roof) || (inOpening && y < KTS_ROOF.crownY)) return 1;
   const distance = Math.hypot(x, y, z);
-  return mix(0.22, 1, Math.min(1, Math.max(0, (distance - 62) / 34)));
+  return mix(0.15, 1, Math.min(1, Math.max(0, (distance - 62) / 34)));
 }
 
 // Pearlescent cladding: deep violet-blue at the podium, lilac across the
