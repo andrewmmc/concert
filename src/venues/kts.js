@@ -1115,6 +1115,11 @@ export const kts = {
   name: 'Kai Tak Stadium',
   zh: '啟德主場館',
   subtitle: 'Fixed stadium seating plan',
+  seatPlan: {
+    status: 'verified',
+    note: 'Section, row and seat numbers come from the printed Kai Tak Stadium seating plan and match its gate seat totals.',
+    noteZh: '區域、行及座位號碼取自啟德主場館座位表，並與各閘口座位總數相符。',
+  },
   dims: '47,459 bowl seats · 512 companion + 512 wheelchair positions · sections 101-110, 201-203, 212-240 and 501-539',
   roofLabel: 'Retractable roof structure',
   showEffects: true,

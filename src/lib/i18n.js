@@ -83,6 +83,12 @@ const messages = {
     obstruction_screen: 'screen',
     obstruction_mixDesk: 'mixing desk',
     obstruction_roof: 'roof',
+    seatPlanEstimated: 'Estimated seating plan',
+    seatPlanPartial: 'Partly estimated seating plan',
+    seatPlanEstimatedInfo: 'Seat numbers on this plan are estimated, not taken from an official or ticketing seat map. Check your ticket against the official plan.',
+    seatPlanPartialInfo: 'Some seat numbers on this plan are estimated rather than taken from an official or ticketing seat map.',
+    seatEstimated: 'Estimated seat number — not from an official seat map',
+    seatPartlyEstimated: 'Some seat numbers in this section are estimated',
   },
   'zh-HK': {
     siteName: '港澳演唱會座位視圖',
@@ -163,6 +169,12 @@ const messages = {
     obstruction_screen: '屏幕',
     obstruction_mixDesk: '混音台',
     obstruction_roof: '上蓋',
+    seatPlanEstimated: '座位圖為估算',
+    seatPlanPartial: '部分座位圖為估算',
+    seatPlanEstimatedInfo: '此座位圖的座位號碼為估算，並非取自官方或售票座位圖。請以門票及官方座位表為準。',
+    seatPlanPartialInfo: '此座位圖部分座位號碼為估算，並非取自官方或售票座位圖。',
+    seatEstimated: '座位號碼為估算，並非取自官方座位圖',
+    seatPartlyEstimated: '此區部分座位號碼為估算',
   },
 };
 

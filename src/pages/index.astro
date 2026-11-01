@@ -1,6 +1,8 @@
 ---
+import SeatPlanBadge from '../components/SeatPlanBadge.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { ENGLISH, TRADITIONAL_CHINESE, getVenueText, translate } from '../lib/i18n.js';
+import { getVenueSeatPlan } from '../lib/seat-plan.js';
 import { venues } from '../venues/index.js';
 
 const t = (key: string) => translate(ENGLISH, key);
@@ -45,6 +47,7 @@ const layoutTotal = venues.reduce((total, venue) => total + venue.layouts.filter
                 </h3>
                 <p class="seat-sub" data-en={text.subtitle} data-zh-hk={chineseText.subtitle}>{text.subtitle}</p>
                 <p class="venue-card-dims" data-en={text.dims} data-zh-hk={chineseText.dims}>{text.dims}</p>
+                <SeatPlanBadge plan={getVenueSeatPlan(venue)} class="venue-card-plan" />
                 <div class="venue-card-layouts" role="group" aria-label={t('seatingLayout')} data-i18n-aria-label="seatingLayout">
                   {venue.layouts.map((layout) => {
                     const name = getVenueText(ENGLISH, venue, layout).layoutName;

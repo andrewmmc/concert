@@ -455,6 +455,11 @@ export const aweHalls = {
   name: 'AsiaWorld Expo (Halls 6, 8 & 10)',
   zh: '亞洲國際博覽館',
   subtitle: 'VIVA TH8400 and TH5600 end-stage seating plans',
+  seatPlan: {
+    status: 'estimated',
+    note: 'The VIVA drawings show each seat but print no row or seat labels, so rows are numbered from the stage within each block and seats left to right.',
+    noteZh: 'VIVA 圖則只繪出座位而沒有行號及座位號碼，因此各區由舞台起編排行號，座位由左至右編號。',
+  },
   dims: 'VIVA end-stage seating in Halls 6, 8 & 10',
   roofLabel: 'Halls 8 & 10 roof structure',
   showEffects: true,

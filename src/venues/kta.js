@@ -508,6 +508,11 @@ export const kta = {
   name: 'Kai Tak Arena',
   zh: '啟德體藝館',
   subtitle: 'End-stage concert seating plan',
+  seatPlan: {
+    status: 'verified',
+    note: 'Blocks, rows and seat ranges follow a promoter’s end-stage ticketing map. Arena-floor Blocks A-J can differ between shows.',
+    noteZh: '區域、行及座位範圍依照主辦單位的正面舞台售票座位圖。場地 A 至 J 區或因演出而異。',
+  },
   dims: `Blocks 102-113, 207-208 and arena-floor Blocks A-J · ${ktaSeatTotal().toLocaleString()} modelled seats`,
   roofLabel: 'Arena roof structure',
   showEffects: true,

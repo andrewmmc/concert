@@ -1,0 +1,27 @@
+---
+import { ENGLISH, translate } from '../lib/i18n.js';
+import { seatPlanBadgeKeys } from '../lib/seat-plan.js';
+
+interface Props {
+  plan: { status: string; note?: string; noteZh?: string };
+  class?: string;
+}
+
+const { plan, class: className } = Astro.props;
+const keys = seatPlanBadgeKeys(plan.status);
+const t = (key: string) => translate(ENGLISH, key);
+---
+
+{keys && (
+  <details class:list={['plan-status', className]} data-plan-status={plan.status}>
+    <summary>
+      <span class="plan-status-mark" aria-hidden="true">≈</span>
+      <span data-i18n={keys.label}>{t(keys.label)}</span>
+      <span class="plan-status-info" aria-hidden="true">i</span>
+    </summary>
+    <div class="plan-status-body">
+      <p data-i18n={keys.info}>{t(keys.info)}</p>
+      {plan.note && <p data-en={plan.note} data-zh-hk={plan.noteZh || plan.note}>{plan.note}</p>}
+    </div>
+  </details>
+)}
