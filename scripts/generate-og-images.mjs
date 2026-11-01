@@ -30,14 +30,17 @@ const PAPER = '#fffdf8';
 const INK = '#171714';
 const MUTED = '#6e706a';
 const ACID = '#d9ff43';
-const FLOOR = '#e9e6dc';
-
-/* Plan shape drawn on each venue card, matching its default layout. */
-const PLAN_SHAPES = {
-  hkc: 'ring',
-  kts: 'stadium',
-  'awe-halls': 'rows',
+/* English short forms shown large on each card; a caption separates venues sharing a code. */
+const SHORT_FORMS = {
+  hkc: { code: 'HKC' },
+  qes: { code: 'QES' },
+  kta: { code: 'KTA' },
+  kts: { code: 'KTS' },
+  awe: { code: 'AWE', caption: 'Hall 1' },
+  'awe-halls': { code: 'AWE', caption: 'Halls 6 · 8 · 10' },
 };
+
+const shortForm = (venue) => SHORT_FORMS[venue.id] || { code: venue.id.toUpperCase() };
 
 const escapeHtml = (value) => String(value)
   .replace(/&/g, '&amp;')
@@ -45,96 +48,25 @@ const escapeHtml = (value) => String(value)
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
-const round = (value) => Math.round(value * 10) / 10;
-
 function seatColors(venue) {
   const colors = venue.sides.map((side) => side.color).filter(Boolean);
   return colors.length ? colors : [BRAND_COLOR];
 }
 
-/* Lift charcoal seat colours so they stay visible on the dark plan panel. */
-function onDark(hex) {
-  const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const luminance = (0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]) / 255;
-  if (luminance >= 0.4 || Math.max(...channels) - Math.min(...channels) > 48) return hex;
-  const mix = 0.4 + (0.4 - luminance);
-  return `#${channels.map((c) => Math.round(c + (255 - c) * mix).toString(16).padStart(2, '0')).join('')}`;
+function venueBadge({ code, caption }, colors) {
+  return `<div class="badge">
+    <div class="code">${escapeHtml(code)}</div>
+    ${caption ? `<div class="caption">${escapeHtml(caption)}</div>` : ''}
+    <div class="swatches">${colors.map((color) => `<i style="background:${color}"></i>`).join('')}</div>
+  </div>`;
 }
 
-function dot(x, y, color, r = 4.2) {
-  return `<circle cx="${round(x)}" cy="${round(y)}" r="${r}" fill="${color}"/>`;
+function codeList(entries) {
+  return `<ul class="codes">${entries.map(({ code, caption }, index) => `<li${index % 2 ? ' class="alt"' : ''}>
+    <b>${escapeHtml(code)}</b>${caption ? `<span>${escapeHtml(caption)}</span>` : ''}</li>`).join('')}</ul>`;
 }
 
-/* Concentric seat rows around (cx, cy); `gap` leaves the stage end open. */
-function bowl({ cx, cy, rx, ry, rows, pitch, colors, from = 0, to = Math.PI * 2, aisles = 12 }) {
-  const seats = [];
-  for (let row = 0; row < rows; row += 1) {
-    const ax = rx + row * pitch;
-    const ay = ry + row * pitch;
-    const count = Math.floor(((to - from) * (ax + ay)) / 2 / 11);
-    for (let i = 0; i < count; i += 1) {
-      const angle = from + ((to - from) * (i + 0.5)) / count;
-      const turn = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      const block = (turn / (Math.PI * 2)) * aisles;
-      if (block - Math.floor(block) < 0.07) continue;
-      const color = colors[Math.floor((turn / (Math.PI * 2)) * colors.length) % colors.length];
-      seats.push(dot(cx + Math.cos(angle) * ax, cy + Math.sin(angle) * ay, color));
-    }
-  }
-  return seats.join('');
-}
-
-function grid({ x, y, cols, rows, pitch, color, gapEvery = 0 }) {
-  const seats = [];
-  for (let row = 0; row < rows; row += 1) {
-    for (let col = 0; col < cols; col += 1) {
-      const gaps = gapEvery ? Math.floor(col / gapEvery) * pitch : 0;
-      seats.push(dot(x + col * pitch + gaps, y + row * pitch, color, 3.6));
-    }
-  }
-  return seats.join('');
-}
-
-function stage(x, y, w, h) {
-  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${INK}" stroke="${BRAND_COLOR}" stroke-width="5"/>`
-    + `<rect x="${x + 10}" y="${y + h / 2 - 2}" width="${w - 20}" height="4" rx="2" fill="${ACID}" opacity=".85"/>`;
-}
-
-function pin(x, y) {
-  return `<circle cx="${x}" cy="${y}" r="17" fill="none" stroke="${BRAND_COLOR}" stroke-width="5"/>`
-    + `<circle cx="${x}" cy="${y}" r="8" fill="${ACID}" stroke="${INK}" stroke-width="2"/>`;
-}
-
-function planSvg(shape, colors) {
-  const c = 260;
-  let body;
-  if (shape === 'ring') {
-    body = stage(c - 46, c - 46, 92, 92)
-      + bowl({ cx: c, cy: c, rx: 96, ry: 96, rows: 11, pitch: 13, colors, aisles: 16 })
-      + pin(c + 150, c - 104);
-  } else if (shape === 'stadium') {
-    body = `<rect x="${c - 112}" y="${c - 70}" width="224" height="140" rx="22" fill="#2f8f5b"/>`
-      + `<rect x="${c - 96}" y="${c - 56}" width="192" height="112" rx="4" fill="none" stroke="${PAPER}" stroke-width="2" opacity=".7"/>`
-      + `<line x1="${c}" y1="${c - 56}" x2="${c}" y2="${c + 56}" stroke="${PAPER}" stroke-width="2" opacity=".7"/>`
-      + bowl({ cx: c, cy: c, rx: 140, ry: 96, rows: 10, pitch: 11, colors, aisles: 40 })
-      + pin(c + 168, c + 92);
-  } else if (shape === 'rows') {
-    const [floor, riser = floor] = colors;
-    body = stage(c - 130, 40, 260, 54)
-      + grid({ x: c - 160, y: 130, cols: 28, rows: 11, pitch: 11.5, color: floor, gapEvery: 7 })
-      + grid({ x: c - 160, y: 280, cols: 28, rows: 14, pitch: 11.5, color: riser, gapEvery: 14 })
-      + pin(c + 72, 360);
-  } else {
-    const floorColor = colors.find((_, i, list) => i === list.length - 1) || FLOOR;
-    body = stage(c - 80, c - 170, 160, 50)
-      + grid({ x: c - 74, y: c - 82, cols: 14, rows: 14, pitch: 11, color: floorColor, gapEvery: 7 })
-      + bowl({ cx: c, cy: c - 10, rx: 150, ry: 150, rows: 9, pitch: 12.5, colors: colors.slice(0, -1).length ? colors.slice(0, -1) : colors, from: -Math.PI * 0.18, to: Math.PI * 1.18, aisles: 14 })
-      + pin(c - 176, c + 80);
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 520" width="520" height="520">${body}</svg>`;
-}
-
-function cardHtml({ kicker, title, titleZh, chips = [], stripe, footnote, shape, colors, titleSize }) {
+function cardHtml({ kicker, title, titleZh, chips = [], stripe, footnote, panel, titleSize }) {
   return `<!doctype html>
 <html><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+TC:wght@500;700&display=block">
@@ -157,9 +89,17 @@ function cardHtml({ kicker, title, titleZh, chips = [], stripe, footnote, shape,
   .brand span { display: block; margin-top: 4px; color: ${MUTED}; font: 500 18px/1 "IBM Plex Mono", monospace; }
   .foot { position: absolute; right: 44px; bottom: 30px; color: #b4b6b0; font: 600 15px/1 "IBM Plex Mono", monospace; letter-spacing: .14em; text-transform: uppercase; z-index: 2; }
   .stage { position: absolute; right: 0; top: 0; width: 470px; height: 100%; background: ${INK}; overflow: hidden; }
-  .stage::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(217,255,67,.16), transparent 62%); }
-  .plan { position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -280px 0 0 -260px;
-    transform: perspective(1100px) rotateX(52deg) rotateZ(-24deg); filter: drop-shadow(0 30px 30px rgba(0,0,0,.45)); }
+  .stage::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(217,255,67,.14), transparent 62%); }
+  .badge { position: absolute; left: 56px; right: 40px; top: 50%; transform: translateY(-58%); }
+  .code { color: ${ACID}; font-size: 196px; line-height: .86; font-weight: 700; letter-spacing: -.04em; }
+  .caption { margin-top: 18px; color: ${PAPER}; font: 600 30px/1.1 "Familjen Grotesk", sans-serif; }
+  .swatches { display: flex; gap: 8px; margin-top: 30px; }
+  .swatches i { width: 44px; height: 12px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255,253,248,.25); }
+  .codes { position: absolute; left: 56px; right: 40px; top: 54px; list-style: none; }
+  .codes li { display: flex; align-items: baseline; gap: 14px; color: ${PAPER}; }
+  .codes li.alt { color: ${ACID}; }
+  .codes b { font-size: 76px; line-height: .98; font-weight: 700; letter-spacing: -.035em; }
+  .codes span { color: #b4b6b0; font: 600 17px/1 "IBM Plex Mono", monospace; letter-spacing: .08em; text-transform: uppercase; }
 </style></head>
 <body>
   <div class="stripe">${stripe.map((color) => `<i style="background:${color}"></i>`).join('')}</div>
@@ -170,7 +110,7 @@ function cardHtml({ kicker, title, titleZh, chips = [], stripe, footnote, shape,
     ${chips.length ? `<div class="chips">${chips.map(([en, zh]) => `<span class="chip">${escapeHtml(en)}${zh ? `<small>${escapeHtml(zh)}</small>` : ''}</span>`).join('')}</div>` : ''}
     <div class="brand">${FAVICON}<div><b>${escapeHtml(translate(ENGLISH, 'siteName'))}</b><span>${escapeHtml(new URL(SITE_URL).host)}</span></div></div>
   </div>
-  <div class="stage"><div class="plan">${planSvg(shape, colors)}</div><div class="foot">${escapeHtml(footnote)}</div></div>
+  <div class="stage">${panel}<div class="foot">${escapeHtml(footnote)}</div></div>
 </body></html>`;
 }
 
@@ -236,8 +176,7 @@ try {
       .map((name) => [name]),
     stripe: [BRAND_COLOR, ACID, '#1b4dff', INK],
     footnote: `${venues.length} venues · ${layoutCount} layouts`,
-    shape: 'ring',
-    colors: [BRAND_COLOR, ACID, '#1b4dff', '#f1a321'],
+    panel: codeList(venues.map(shortForm)),
     titleSize: 70,
   }), OG_IMAGE_WIDTH, OG_IMAGE_HEIGHT, join(PUBLIC, DEFAULT_OG_IMAGE), workDir);
 
@@ -255,8 +194,7 @@ try {
       ]),
       stripe: seatColors(venue),
       footnote: `${layouts.length} layout${layouts.length === 1 ? '' : 's'} · search any seat`,
-      shape: PLAN_SHAPES[venue.id] || 'horseshoe',
-      colors: seatColors(venue).map(onDark),
+      panel: venueBadge(shortForm(venue), seatColors(venue)),
       titleSize: titleSize(text.name),
     }), OG_IMAGE_WIDTH, OG_IMAGE_HEIGHT, join(PUBLIC, venueOgImagePath(venue.id)), workDir);
   }
