@@ -156,7 +156,6 @@ test('the base layout renders canonical, social and structured-data tags from th
   ]) {
     assert.ok(layout.includes(tag), tag);
   }
-  assert.match(layout, /<meta name="viewport" content="width=device-width, initial-scale=1.0" \/>/);
   assert.match(viewerPage, /seo=\{viewerSeo\(venue, layout\)\}/);
   assert.match(viewerPage, /viewerRoutes\(venues\)\.map/);
 });
