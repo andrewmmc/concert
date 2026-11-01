@@ -10,6 +10,7 @@ import {
   createLightBeam,
   createMovingHeads,
   createScreen,
+  createScreenCube,
   createTrusses,
   driveShow,
   fillProfileGaps,
@@ -302,6 +303,17 @@ test('show helpers build trusses, sweeping heads and LED screens', () => {
   const screen = createScreen(4, 2, new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial());
   assert.equal(screen.children.length, 2);
   assert.ok(screen.children[0].position.z < 0, 'the backing sits behind the face');
+});
+
+test('createScreenCube faces four screens outward round a hollow square', () => {
+  const cube = createScreenCube(6, 3, new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial());
+  assert.equal(cube.children.length, 4);
+  cube.updateMatrixWorld(true);
+  for (const screen of cube.children) {
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(screen.quaternion);
+    assert.ok(Math.abs(screen.position.length() - 3) < 1e-9, 'each face sits half a width from the centre');
+    assert.ok(normal.dot(screen.position) > 2.99, 'each face looks away from the centre');
+  }
 });
 
 test('driveShow ticks only while the show is visible and reports it to the house lights', () => {

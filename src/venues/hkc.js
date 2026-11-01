@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import {
   addGround, addOutline, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
-  createSeatInstances, createTrusses, driveShow, hangTruss, makeRingR, ringStripGeo,
+  createScreenCube, createSeatInstances, createTrusses, driveShow, hangTruss, makeRingR, ringStripGeo,
 } from '../scene.js';
 
 const DEG = Math.PI / 180;
@@ -1072,11 +1072,9 @@ export const hkc = {
         addScreen(w - 2, 7, 0, 1.32 + 3.6, z - d / 2 + 0.4, 0);
         for (const sx of [-1, 1]) addScreen(4.5, 6.5, sx * (w / 2 + 3.2), 7.5, z + 1, 0);
       } else {
-        const cw = 8, ch = 4.5, cy = 18.5;
-        for (let k = 0; k < 4; k++) {
-          const a = k * Math.PI / 2;
-          addScreen(cw, ch, Math.sin(a) * cw / 2, cy, Math.cos(a) * cw / 2, a);
-        }
+        const cube = createScreenCube(8, 4.5, screenMat, panelMat);
+        cube.position.y = 18.5;
+        showGroup.add(cube);
       }
       showTick.push((t) => screenMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
 
