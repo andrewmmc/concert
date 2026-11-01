@@ -481,7 +481,7 @@ export const awe = {
       scene.add(createBoxInstances(r.stairs, new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.85 })));
       scene.add(createBoxInstances(r.nosings, new THREE.MeshBasicMaterial({ color: 0xffb530 })));
       scene.add(createBoxInstances(r.panels, new THREE.MeshStandardMaterial({ color: 0x0f1012, roughness: 0.7 })));
-      scene.add(createBoxInstances(r.rails, new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.45, metalness: 0.5 })));
+      scene.add(createBoxInstances(r.rails, new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.45, metalness: 0.35 })));
       const hoops = new THREE.InstancedMesh(
         new THREE.TorusGeometry(0.11, 0.016, 6, 18),
         new THREE.MeshStandardMaterial({ color: 0x777c84, roughness: 0.4, metalness: 0.6 }),
