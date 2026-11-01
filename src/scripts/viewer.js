@@ -45,8 +45,13 @@ export function isTap(start, end, tolerance = TAP_TOLERANCE) {
   return Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY) <= tolerance;
 }
 
-export function sheetPeekHeight({ toggleHeight, seatCardBottom = 0, hasSeat = false, gap = 12 }) {
-  return hasSeat ? Math.max(toggleHeight, seatCardBottom + gap) : toggleHeight;
+export const BOTTOM_SHEET_QUERY = '(max-width: 560px)';
+export const COMPACT_LAYOUT_QUERY = '(max-width: 560px), (max-height: 500px) and (pointer: coarse)';
+
+// The collapsed toggle already pads itself above the home indicator, so only
+// the taller seat-card peek needs the safe-area inset added.
+export function sheetPeekHeight({ toggleHeight, seatCardBottom = 0, hasSeat = false, gap = 12, safeBottom = 0 }) {
+  return hasSeat ? Math.max(toggleHeight, seatCardBottom + gap + safeBottom) : toggleHeight;
 }
 
 export function initializeViewer() {
@@ -112,7 +117,11 @@ export function initializeViewer() {
   }
 
   function isBottomSheet() {
-    return matchMedia('(max-width: 560px)').matches;
+    return matchMedia(BOTTOM_SHEET_QUERY).matches;
+  }
+
+  function isCompactLayout() {
+    return matchMedia(COMPACT_LAYOUT_QUERY).matches;
   }
 
   function setSeatColor(index, color) {
@@ -217,7 +226,7 @@ export function initializeViewer() {
     showSeatInfo(index);
     viewFromSeat(index);
     if (pointerType !== 'mouse') hideTooltip();
-    if (isBottomSheet()) {
+    if (isCompactLayout()) {
       document.activeElement?.blur?.();
       setPanelOpen(false);
     }
@@ -349,6 +358,7 @@ export function initializeViewer() {
     pointerType = event.pointerType || 'mouse';
     pointerStart = { clientX: event.clientX, clientY: event.clientY };
     canvas.classList.add('dragging');
+    root.classList.add('hint-dismissed');
     if (pointerType !== 'mouse') hideTooltip();
   }
 
@@ -401,15 +411,16 @@ export function initializeViewer() {
       toggleHeight: panelButton.offsetHeight,
       seatCardBottom: seatCard.offsetTop + seatCard.offsetHeight,
       hasSeat: pinnedId >= 0,
+      safeBottom: parseFloat(getComputedStyle(viewerPanel).getPropertyValue('--safe-bottom')) || 0,
     });
   }
 
   function updateSheetPeek() {
     if (!isBottomSheet()) {
-      viewerPanel.style.removeProperty('--sheet-peek');
+      root.style.removeProperty('--sheet-peek');
       return;
     }
-    viewerPanel.style.setProperty('--sheet-peek', `${sheetPeek()}px`);
+    root.style.setProperty('--sheet-peek', `${sheetPeek()}px`);
   }
 
   function setPanelOpen(open) {
@@ -424,7 +435,7 @@ export function initializeViewer() {
   let panelDrag;
   let suppressPanelClick = false;
   panelButton.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !isBottomSheet()) return;
     const travel = Math.max(0, viewerPanel.offsetHeight - sheetPeek());
     panelDrag = {
       pointerId: event.pointerId,

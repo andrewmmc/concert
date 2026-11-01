@@ -46,7 +46,9 @@ function element() {
   };
 }
 
-function viewerFixture({ phone = false, showGroup, setRoofOpen } = {}) {
+// `phone` is false (desktop), true (portrait bottom sheet) or 'landscape'
+// (touch landscape drawer, which matches only the compact-layout query).
+function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '' } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -94,7 +96,11 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen } = {}) {
     initializeLocale() {}, getActiveLocale: () => i18n.ENGLISH,
     getVenue: () => venue, resolveLayout: () => ({ id: 'center-stage' }), venues: [venue],
     document: { querySelector: query, activeElement: { blur() {} } },
-    matchMedia: () => ({ matches: phone }), innerWidth: 400, innerHeight: 400,
+    matchMedia: (query) => ({
+      matches: phone === 'landscape' ? query.includes('pointer: coarse') : phone,
+    }),
+    getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--safe-bottom' ? safeBottom : '') }),
+    innerWidth: 400, innerHeight: 400,
     addEventListener: window.addEventListener.bind(window),
     requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame: (id) => frames.delete(id),
@@ -192,7 +198,7 @@ for (const phone of [false, true]) {
       const panel = viewer.query('#viewer-controls');
       const card = viewer.query('[data-seat-card]');
       assert.equal(panel.classList.contains('is-open'), false);
-      assert.ok(parseFloat(panel.style['--sheet-peek']) >= card.offsetTop + card.offsetHeight);
+      assert.ok(parseFloat(viewer.query('[data-viewer]').style['--sheet-peek']) >= card.offsetTop + card.offsetHeight);
     }
     viewer.query('[data-action="surroundings-view"]').emit('click');
     assert.equal(viewer.engine.controls.maxPolarAngle, Math.PI * 0.495);
@@ -201,6 +207,36 @@ for (const phone of [false, true]) {
     assert.equal(viewer.engine.controls.maxPolarAngle, Math.PI * 0.495);
   });
 }
+
+test('the portrait sheet peek clears the home-indicator inset', () => {
+  const viewer = viewerFixture({ phone: true, safeBottom: '34px' });
+  viewer.search();
+  const card = viewer.query('[data-seat-card]');
+  assert.equal(viewer.query('[data-viewer]').style['--sheet-peek'], `${card.offsetTop + card.offsetHeight + 12 + 34}px`);
+});
+
+test('the landscape drawer closes on seat selection without bottom-sheet peeking or dragging', () => {
+  const viewer = viewerFixture({ phone: 'landscape' });
+  const panel = viewer.query('#viewer-controls');
+  const toggle = viewer.query('[data-action="panel"]');
+  toggle.setPointerCapture = () => assert.fail('the landscape drawer is not draggable');
+  toggle.emit('pointerdown', { button: 0, pointerId: 1, clientY: 20 });
+  toggle.emit('pointermove', { pointerId: 1, clientY: 200 });
+  toggle.emit('click');
+  assert.equal(panel.classList.contains('is-open'), true);
+  assert.equal(panel.style.transform, '');
+  viewer.search();
+  assert.equal(panel.classList.contains('is-open'), false);
+  assert.equal(viewer.query('[data-viewer]').style['--sheet-peek'], undefined);
+});
+
+test('the touch hint is dismissed after the first touch on the canvas', () => {
+  const viewer = viewerFixture({ phone: true });
+  const root = viewer.query('[data-viewer]');
+  assert.equal(root.classList.contains('hint-dismissed'), false);
+  viewer.query('#scene').emit('pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
+  assert.equal(root.classList.contains('hint-dismissed'), true);
+});
 
 test('the show effects switch shows and hides the venue show group', () => {
   const showGroup = new THREE.Group();

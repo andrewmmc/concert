@@ -20,7 +20,7 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
     <div class="canvas-stage">
       <div class="canvas-label"><i></i><span data-i18n="liveModel">{t('liveModel')}</span></div>
       <button class="canvas-reset" type="button" data-action="reset" aria-label={t('resetCamera')} data-i18n-aria-label="resetCamera">
-        <span aria-hidden="true">↺</span> <span data-i18n="resetView">{t('resetView')}</span>
+        <span aria-hidden="true">↺</span> <span class="canvas-reset-text" data-i18n="resetView">{t('resetView')}</span>
       </button>
       <canvas id="scene" aria-label={t('canvasLabel')} data-i18n-aria-label="canvasLabel"></canvas>
       <div class="canvas-hint" data-i18n="controlsHint">{t('controlsHint')}</div>
