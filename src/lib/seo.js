@@ -73,8 +73,8 @@ function venueNode(venue) {
     image: absoluteUrl(venueOgImagePath(venue.id)),
     address: {
       '@type': 'PostalAddress',
-      addressLocality: 'Hong Kong',
-      addressCountry: 'HK',
+      addressLocality: venue.region?.name ?? 'Hong Kong',
+      addressCountry: venue.region?.country ?? 'HK',
     },
     ...(venue.planUrl ? { hasMap: venue.planUrl } : {}),
   };

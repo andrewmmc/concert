@@ -39,6 +39,8 @@ const EXPECTED = {
   'awe/end-stage': [9306, 0],
   'awe-halls/th8400': [7847, 0],
   'awe-halls/th5600': [5256, 0],
+  'galaxy-arena/end-stage': [11608, 0],
+  'galaxy-arena/center-stage': [12492, 0],
 };
 
 let built;
