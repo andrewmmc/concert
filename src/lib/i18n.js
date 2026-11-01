@@ -135,7 +135,7 @@ const zhVenueText = {
     subtitle: '1 號展館 AWA-ES-22297-23 Rev4 · MIRROR 2023 演唱會',
     dims: '9,932 個座位 · 第 9 區 A–H 行為估算座位',
     roofLabel: '展館上蓋結構',
-    sides: ['座位區'],
+    sides: ['看台座椅', '場地座椅'],
   },
   'awe-halls': {
     name: '亞洲國際博覽館（6、8 及 10 號展館）',
