@@ -51,7 +51,7 @@ function element() {
 
 // `phone` is false (desktop), true (portrait bottom sheet) or 'landscape'
 // (touch landscape drawer, which matches only the compact-layout query).
-function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '', search = '', navigator = {}, localStorage, sightlines: venueSightlines } = {}) {
+function viewerFixture({ phone = false, showGroup, setRoofOpen, setTimeOfDay, safeBottom = '', search = '', navigator = {}, localStorage, sightlines: venueSightlines } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -71,7 +71,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '',
   ];
   const model = {
     ...sceneHelpers.createSeatInstances(placements, { boxes: [{ size: [0.5, 0.1, 0.3] }] }),
-    placements, wpMeshes: [], roofGroup: new THREE.Group(), labelGroup: new THREE.Group(), showGroup, setRoofOpen,
+    placements, wpMeshes: [], roofGroup: new THREE.Group(), labelGroup: new THREE.Group(), showGroup, setRoofOpen, setTimeOfDay,
     stage: new THREE.Mesh(new THREE.BoxGeometry(10, 1.2, 6)),
     describe: (seat) => ({ main: `Seat ${seat.seat}`, sub: 'Floor' }),
   };
@@ -496,4 +496,23 @@ test('an unreadable or unknown saved light-stick colour falls back to the venue 
   assert.equal(sceneHelpers.getLightstickTheme(), 'mixed');
   const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
   assert.doesNotThrow(() => viewerFixture({ localStorage: blocked }));
+});
+
+test('the night switch sets the venue time of day', () => {
+  const calls = [];
+  const viewer = viewerFixture({ setTimeOfDay: (time) => calls.push(time) });
+  const input = viewer.query('[data-setting="night"]');
+  assert.deepEqual(calls, ['day'], 'the built model starts in the switch state');
+  input.checked = true;
+  input.emit('change');
+  input.checked = false;
+  input.emit('change');
+  assert.deepEqual(calls.slice(1), ['night', 'day']);
+});
+
+test('venues without day and night views ignore the switch', () => {
+  const viewer = viewerFixture();
+  const input = viewer.query('[data-setting="night"]');
+  input.checked = true;
+  assert.doesNotThrow(() => input.emit('change'));
 });

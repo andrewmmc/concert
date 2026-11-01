@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import {
   KTS_ACCESSIBLE_ROW,
   KTS_GATE_TABLES,
+  KTS_DEFAULT_TIME,
   KTS_GATES,
+  KTS_HARBOUR,
   KTS_PDF_TOTALS,
   KTS_ROOF,
   KTS_ROW_LABELS,
@@ -14,7 +16,9 @@ import {
   KTS_SECTION_IDS,
   KTS_SHELL,
   KTS_SHOW_STAGE,
+  KTS_TIMES_OF_DAY,
   kts,
+  ktsAtmosphere,
   ktsBowlProfile,
   ktsShowRig,
   ktsTerraceRows,
@@ -35,7 +39,7 @@ import {
   ktsSection,
   ktsSectionTotals,
 } from '../src/venues/kts.js';
-import { getVenue, resolveLayout } from '../src/venues/index.js';
+import { getVenue, resolveLayout, venues } from '../src/venues/index.js';
 
 const range = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => first + i);
 
@@ -397,4 +401,106 @@ test('hangs the end videoboards under the main trusses, clear of the sightlines 
     const sightline = (p.y + 0.55) * f + 0.5 * (1 - f);
     assert.ok(sightline < bottom, `${p.sec}-${p.row}-${p.seat} sees under the board`);
   }
+});
+
+test('resolves day and night lighting with the show and roof state', () => {
+  const { day, night } = KTS_TIMES_OF_DAY;
+  const luminance = (hex) => new THREE.Color(hex).getHSL({}).l;
+  assert.ok(luminance(night.sky[0]) < luminance(day.sky[0]) && luminance(night.fog.color) < luminance(day.fog.color));
+  assert.ok(night.sun.intensity < day.sun.intensity / 3, 'moonlight is far weaker than sunlight');
+  assert.ok(day.sun.position[0] < 0 && day.sun.position[1] > 0, 'the sun stands to the south, over the harbour');
+  assert.equal(night.sun.shadow, undefined);
+  assert.ok(day.sun.shadow > ktsRoofRing(0).a, 'shadows cover the whole shell');
+  assert.equal(KTS_DEFAULT_TIME, 'night');
+
+  const nightEvent = ktsAtmosphere('night', { show: false });
+  assert.equal(nightEvent.floodlights, 1);
+  assert.equal(nightEvent.facade, 'glow');
+  assert.equal(nightEvent.concourse, 1);
+  assert.equal(nightEvent.sunShadows, false);
+
+  const nightShow = ktsAtmosphere('night', { show: true });
+  assert.ok(nightShow.floodlights > 0 && nightShow.floodlights < 0.2, 'floodlights dim under the show rig');
+  assert.equal(nightShow.facade, 'show');
+  assert.ok(nightShow.house < nightEvent.house);
+
+  const sunny = ktsAtmosphere('day', { show: false, openness: 1 });
+  assert.equal(sunny.floodlights, 0);
+  assert.equal(sunny.concourse, 0);
+  assert.equal(sunny.sunShadows, true);
+  assert.equal(sunny.hemisphere, day.hemisphere.intensity);
+
+  const covered = ktsAtmosphere('day', { show: false, openness: 0 });
+  assert.ok(covered.floodlights > 0, 'floodlights make up for a closed roof by day');
+  assert.ok(covered.hemisphere < sunny.hemisphere);
+  assert.ok(ktsAtmosphere('day', { openness: 0.5 }).floodlights < covered.floodlights);
+  assert.equal(ktsAtmosphere('day', { show: true, openness: 0 }).floodlights, 0);
+  assert.equal(ktsAtmosphere('day', { show: true }).facade, 'daylight');
+  assert.equal(ktsAtmosphere('dusk').time, 'day');
+});
+
+test('places the harbour south of the glass wall, outside the podium', () => {
+  assert.ok(KTS_HARBOUR.x1 < -ktsRoofRing(0).a);
+  assert.ok(KTS_HARBOUR.x0 < KTS_HARBOUR.x1);
+});
+
+test('switches the sky, sun, floodlights and concourse between day and night', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true, value: { createElement: () => ({ getContext: () => canvasContext() }) },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else delete globalThis.document;
+  });
+  const world = new THREE.Scene();
+  world.fog = new THREE.Fog(0x000000, 1, 2);
+  const environment = {
+    scene: world,
+    hemisphere: new THREE.HemisphereLight(),
+    sun: new THREE.DirectionalLight(),
+    fill: new THREE.DirectionalLight(),
+  };
+  const scene = new THREE.Scene();
+  const { setTimeOfDay, setRoofOpen, showGroup, roofGroup, seats } = kts.build({ scene }, {});
+  assert.equal(kts.dayNight, true);
+  assert.equal(typeof setTimeOfDay, 'function');
+  assert.ok(roofGroup.getObjectByName('roof-shell').castShadow);
+  assert.ok(roofGroup.getObjectByName('roof-panel-east').castShadow);
+  assert.ok(seats.receiveShadow);
+
+  const lit = kts.build({ scene: new THREE.Scene(), environment }, {});
+  const glow = (model) => model.roofGroup.parent.getObjectByName('concourse-glow');
+  const halo = (model) => model.roofGroup.getObjectByName('floodlight-halos').material;
+  assert.ok(world.background, 'the default night sky is applied on build');
+  assert.equal(environment.sun.castShadow, false);
+  assert.ok(glow(lit).visible);
+
+  lit.showGroup.visible = false;
+  lit.setTimeOfDay('night');
+  assert.ok(halo(lit).opacity > 0.5, 'floodlights blaze for a night event');
+
+  lit.setTimeOfDay('day');
+  const { day } = KTS_TIMES_OF_DAY;
+  assert.equal(environment.sun.castShadow, true);
+  assert.equal(environment.sun.intensity, day.sun.intensity);
+  assert.equal(world.fog.color.getHexString(), new THREE.Color(day.fog.color).getHexString());
+  assert.equal(environment.sun.shadow.camera.right, day.sun.shadow);
+  assert.equal(glow(lit).visible, false);
+  assert.equal(halo(lit).opacity, 0);
+
+  lit.setRoofOpen(false, { instant: true });
+  lit.setTimeOfDay('day');
+  assert.ok(halo(lit).opacity > 0, 'floodlights come on under a closed roof by day');
+  assert.ok(environment.hemisphere.intensity < day.hemisphere.intensity);
+
+  lit.setTimeOfDay('night');
+  assert.equal(environment.sun.castShadow, false);
+  assert.ok(environment.sun.intensity < day.sun.intensity);
+  assert.equal(showGroup.visible, true);
+  assert.equal(typeof setRoofOpen, 'function');
+});
+
+test('offers the day and night switch on Kai Tak Stadium only', () => {
+  assert.deepEqual(venues.filter((venue) => venue.dayNight).map((venue) => venue.id), ['kts']);
 });

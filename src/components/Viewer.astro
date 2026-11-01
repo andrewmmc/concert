@@ -156,6 +156,10 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
             <span class="view-key" aria-hidden="true"><i class="partial"></i><i class="restricted"></i></span></span>
             <label class="switch"><input type="checkbox" data-setting="obstructed" /><span class="slider"></span></label></div>
         )}
+        {'dayNight' in venue && venue.dayNight && (
+          <div class="setting-row"><span data-i18n="nightView">{t('nightView')}</span>
+            <label class="switch"><input type="checkbox" data-setting="night" checked /><span class="slider"></span></label></div>
+        )}
       </div>
 
       {planUrl && (
