@@ -1,4 +1,4 @@
-# Hong Kong Concert Seats View
+# Hong Kong & Macau Concert Seats View
 
 An interactive 3D seating-plan viewer for Hong Kong and Macau concert venues. Explore the
 arena in 3D, hover any seat to see its **section · row · seat number**, search

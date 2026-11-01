@@ -5,9 +5,9 @@ const STORAGE_KEY = 'concert-locale';
 
 const messages = {
   en: {
-    siteName: 'Hong Kong Concert Seats View',
+    siteName: 'Hong Kong & Macau Concert Seats View',
     siteDescription: 'Interactive 3D seating plans with stage and seating-area views for Hong Kong and Macau concert venues.',
-    shortBrand: 'HK Concert Seats',
+    shortBrand: 'HK & Macau Seats',
     skipToContent: 'Skip to seat controls',
     skipToVenues: 'Skip to venues',
     homeKicker: 'Hong Kong & Macau concert venues',
@@ -85,9 +85,9 @@ const messages = {
     obstruction_roof: 'roof',
   },
   'zh-HK': {
-    siteName: '香港演唱會座位視圖',
+    siteName: '港澳演唱會座位視圖',
     siteDescription: '香港及澳門演唱會場地互動 3D 座位表，提供個別座位的舞台及周邊視角。',
-    shortBrand: 'HK Concert Seats',
+    shortBrand: 'HK & Macau Seats',
     skipToContent: '跳至座位控制',
     skipToVenues: '跳至場館',
     homeKicker: '港澳演唱會場館',

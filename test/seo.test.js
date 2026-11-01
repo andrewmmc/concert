@@ -63,14 +63,14 @@ test('viewer metadata names the venue in English and Chinese, plus the layout wh
   const endStage = hkc.layouts.find((layout) => layout.id === 'end-stage');
   const seo = viewerSeo(hkc, endStage);
 
-  assert.equal(seo.title, 'Hong Kong Coliseum 香港體育館 · End Stage 3D Seating Plan | HK Concert Seats');
+  assert.equal(seo.title, 'Hong Kong Coliseum 香港體育館 · End Stage 3D Seating Plan | HK & Macau Seats');
   assert.match(seo.description, /End Stage seating plan at Hong Kong Coliseum \(香港體育館\)/);
   assert.match(seo.titleZh, /^香港體育館 · 三面台 3D 座位表/);
   assert.equal(seo.canonical, 'https://concert.mmc.dev/viewer/hkc/end-stage/');
 
   const kts = venues.find((venue) => venue.id === 'kts');
   const stadium = viewerSeo(kts, kts.layouts[0]);
-  assert.equal(stadium.title, 'Kai Tak Stadium 啟德主場館 · 3D Seating Plan | HK Concert Seats');
+  assert.equal(stadium.title, 'Kai Tak Stadium 啟德主場館 · 3D Seating Plan | HK & Macau Seats');
 
   for (const { venue, layout } of viewerRoutes(venues)) {
     const page = viewerSeo(venue, layout);
@@ -155,7 +155,7 @@ test('robots.txt allows crawling and points at the sitemap', () => {
 test('the web manifest references icons that exist at their declared sizes', async () => {
   const manifest = webManifest();
   assert.equal(manifest.start_url, '/');
-  assert.equal(manifest.name, 'Hong Kong Concert Seats View');
+  assert.equal(manifest.name, 'Hong Kong & Macau Concert Seats View');
   for (const icon of manifest.icons.filter((entry) => entry.type === 'image/png')) {
     const [width, height] = icon.sizes.split('x').map(Number);
     assert.deepEqual(await pngSize(icon.src), { width, height }, icon.src);
