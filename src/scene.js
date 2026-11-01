@@ -392,6 +392,23 @@ export function createBoxInstances(boxes, material) {
   return mesh;
 }
 
+// Box entries for a straight picket balustrade centred on (x, z) and running
+// `w` along the yaw-turned x axis, from base `y` up to `y + h`: a top rail, a
+// low bottom rail and vertical pickets about `spacing` apart.
+export function balustradeBoxes({ x, z, yaw = 0, w, y, h }, { rail = 0.045, picket = 0.016, spacing = 0.09, kick = 0.07 } = {}) {
+  const ux = Math.cos(yaw), uz = -Math.sin(yaw);
+  const boxes = [
+    { x, z, yaw, y: y + h - rail / 2, w, h: rail, d: rail },
+    { x, z, yaw, y: y + kick, w, h: rail * 0.6, d: rail * 0.6 },
+  ];
+  const count = Math.max(1, Math.round(w / spacing));
+  for (let i = 0; i < count; i++) {
+    const s = ((i + 0.5) / count - 0.5) * w;
+    boxes.push({ x: x + ux * s, z: z + uz * s, yaw, y: y + (h - rail) / 2, w: picket, h: h - rail, d: picket });
+  }
+  return boxes;
+}
+
 // Default venue framings are tuned for landscape canvases. On narrower
 // canvases, pull the camera back along its view direction so the same
 // horizontal extent stays in frame.
