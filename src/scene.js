@@ -694,19 +694,14 @@ function figureBox(w, h, d, tone, at, hidden = []) {
   return figurePart(mergeVertices(box.toNonIndexed()), tone, at);
 }
 
-// Smooth six-vertex head with hair over the crown and the back.
+// Block head (no underside) with hair over the crown, the back and the top
+// of the sides.
 function figureHead(radius, at) {
-  const octa = new THREE.OctahedronGeometry(radius, 0).scale(1, 1.15, 1).rotateY(Math.PI / 4);
-  octa.deleteAttribute('normal');
-  octa.deleteAttribute('uv');
-  const head = mergeVertices(octa);
-  head.computeVertexNormals();
-  const p = head.attributes.position;
-  const tones = new Float32Array(p.count);
+  const head = figureBox(radius * 1.7, radius * 2.1, radius * 1.85, TONE.skin, [0, 0, 0], ['-y']);
+  const p = head.attributes.position, n = head.attributes.normal, tone = head.attributes.aTone;
   for (let i = 0; i < p.count; i++) {
-    tones[i] = p.getY(i) > radius * 0.2 || p.getZ(i) < -radius * 0.5 ? TONE.hair : TONE.skin;
+    if (n.getZ(i) < -0.5 || n.getY(i) > 0.5 || (p.getY(i) > 0 && n.getZ(i) < 0.5)) tone.setX(i, TONE.hair);
   }
-  head.setAttribute('aTone', new THREE.Float32BufferAttribute(tones, 1));
   head.translate(...at);
   return head;
 }
@@ -716,12 +711,12 @@ function figureGeometry(name) {
     ? [
       figureBox(0.36, 0.14, 0.44, TONE.legs, [0, 0.07, 0.12], ['-y', '-z']),
       figureBox(0.4, 0.58, 0.24, TONE.clothes, [0, 0.43, -0.07], ['-y']),
-      figureHead(0.12, [0, 0.85, -0.05]),
+      figureHead(0.12, [0, 0.86, -0.05]),
     ]
     : [
       figureBox(0.34, 0.84, 0.2, TONE.legs, [0, 0.42, 0], ['-y', '+y']),
       figureBox(0.42, 0.6, 0.25, TONE.clothes, [0, 1.14, 0], ['-y']),
-      figureHead(0.125, [0, 1.58, 0.01]),
+      figureHead(0.125, [0, 1.6, 0.01]),
     ];
   return mergeGeometries(parts);
 }
