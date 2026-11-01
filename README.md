@@ -139,8 +139,11 @@ Venues are data modules under `src/venues/`:
    (`{ target: [x, y, z], position: [x, y, z] }`) frames the initial view;
    missing entries fall back to the default framing.
 2. Register it in `src/venues/index.js` (`venues` array).
-3. Astro generates its viewer pages at build time, and the venue picker
-   includes it automatically.
+3. Astro generates its viewer pages at build time, and the venue picker,
+   sitemap and page metadata include it automatically.
+4. Run `npm run og:images` (needs Google Chrome; set `CHROME_BIN` if it is not
+   on `PATH` as `google-chrome`) to render its 1200×630 share image into
+   `public/og/<id>.png`, then commit the PNG.
 
 ## Data sources
 

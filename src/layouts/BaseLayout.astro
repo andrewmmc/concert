@@ -1,17 +1,18 @@
 ---
 import Header from '../components/Header.astro';
 import { ENGLISH, translate } from '../lib/i18n.js';
+import { APPLE_TOUCH_ICON, THEME_COLOR, homeSeo, jsonLdScript } from '../lib/seo.js';
 import localeBootstrap from '../scripts/locale-bootstrap.js?raw';
 import { venues } from '../venues/index.js';
 import '../app.css';
 
 const {
-  description = translate(ENGLISH, 'siteDescription'),
-  title = translate(ENGLISH, 'siteName'),
-  titleZh = translate('zh-HK', 'siteName'),
+  seo = homeSeo(venues),
   venueId,
   layoutId,
 } = Astro.props;
+const { title, titleZh, description, descriptionZh, canonical, image } = seo;
+const siteName = translate(ENGLISH, 'siteName');
 const isViewer = Boolean(venueId);
 
 const viewerLayouts = Object.fromEntries(venues.map((venue) => [
@@ -32,9 +33,13 @@ const viewerLayouts = Object.fromEntries(venues.map((venue) => [
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script is:inline set:html={localeBootstrap}></script>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#fffdf8" />
+    <meta name="theme-color" content={THEME_COLOR} />
     <meta name="color-scheme" content="light" />
+    <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href={APPLE_TOUCH_ICON} />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -43,8 +48,23 @@ const viewerLayouts = Object.fromEntries(venues.map((venue) => [
     />
     <title>{title}</title>
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:locale" content="en_HK" />
+    <meta property="og:locale:alternate" content="zh_HK" />
+    <meta property="og:url" content={canonical} />
     <meta property="og:title" content={title} />
-    <meta property="og:description" content={translate(ENGLISH, 'ogDescription')} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image.url} />
+    <meta property="og:image:type" content={image.type} />
+    <meta property="og:image:width" content={String(image.width)} />
+    <meta property="og:image:height" content={String(image.height)} />
+    <meta property="og:image:alt" content={image.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image.url} />
+    <meta name="twitter:image:alt" content={image.alt} />
+    <script type="application/ld+json" is:inline set:html={jsonLdScript(seo.jsonLd)}></script>
     <script is:inline define:vars={{ viewerLayouts }}>
       (() => {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -61,6 +81,8 @@ const viewerLayouts = Object.fromEntries(venues.map((venue) => [
     data-layout-id={layoutId}
     data-title-en={title}
     data-title-zh-hk={titleZh}
+    data-description-en={description}
+    data-description-zh-hk={descriptionZh}
   >
     {isViewer
       ? <a class="skip-link" href="#viewer-controls" data-i18n="skipToContent">{translate(ENGLISH, 'skipToContent')}</a>

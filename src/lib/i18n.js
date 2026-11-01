@@ -7,7 +7,6 @@ const messages = {
   en: {
     siteName: 'Hong Kong Concert Seats View',
     siteDescription: 'Interactive 3D seating plans with stage and seating-area views for Hong Kong concert venues.',
-    ogDescription: 'Explore Hong Kong concert venues in 3D with stage and seating-area views for individual seats.',
     shortBrand: 'HK Concert Seats',
     skipToContent: 'Skip to seat controls',
     skipToVenues: 'Skip to venues',
@@ -56,7 +55,6 @@ const messages = {
   'zh-HK': {
     siteName: '香港演唱會座位視圖',
     siteDescription: '香港演唱會場地互動 3D 座位表，提供個別座位的舞台及周邊視角。',
-    ogDescription: '以 3D 模型瀏覽香港演唱會場地，查看個別座位的舞台及周邊視角。',
     shortBrand: 'HK Concert Seats',
     skipToContent: '跳至座位控制',
     skipToVenues: '跳至場館',
@@ -322,7 +320,9 @@ export function updateDocumentLocale(locale) {
   const normalized = normalizeLocale(locale);
   document.documentElement.lang = normalized;
   document.title = translate(normalized, 'siteName');
-  document.querySelector('meta[name="description"]')?.setAttribute('content', translate(normalized, 'siteDescription'));
-  document.querySelector('meta[property="og:title"]')?.setAttribute('content', translate(normalized, 'siteName'));
-  document.querySelector('meta[property="og:description"]')?.setAttribute('content', translate(normalized, 'ogDescription'));
+  const pageDescription = normalized === TRADITIONAL_CHINESE
+    ? document.body?.dataset.descriptionZhHk
+    : document.body?.dataset.descriptionEn;
+  document.querySelector('meta[name="description"]')
+    ?.setAttribute('content', pageDescription || translate(normalized, 'siteDescription'));
 }
