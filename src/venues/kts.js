@@ -14,6 +14,7 @@ import {
   createSeatInstances, createTrusses, createTubeInstances, driveShow, fillProfileGaps, hangTruss, hashUnit,
   labelTexture, mosaicColor, profileStripGeo, radialBins, terraceRings,
 } from '../scene.js';
+import { heightGrid, rigBoxes } from '../lib/sightlines.js';
 import {
   KTS_BOWL_FRONT,
   KTS_GATE_TABLES,
@@ -280,11 +281,17 @@ export const KTS_SHELL = {
 export const KTS_SHOW_STAGE = { x0: -30, x1: -21, z0: -13, z1: 13, top: 0.9 };
 
 export function ktsShowRig() {
-  const rig = { trusses: [], fixtures: [] };
-  const { x0, x1, z0, z1 } = KTS_SHOW_STAGE;
+  const rig = { trusses: [], fixtures: [], screens: [], speakers: [] };
+  const { x0, x1, z0, z1, top } = KTS_SHOW_STAGE;
   const half = (z1 - z0) / 2 - 1;
   for (const x of [x0 + 1.5, (x0 + x1) / 2, x1 - 1]) {
     hangTruss(rig, x, z0 + 1, x, z1 - 1, 11, 2.4, (_x, z) => [1, z / half * 0.6]);
+  }
+  const yaw = Math.PI / 2;
+  rig.screens.push({ x: x0 + 0.4, y: top + 4.2, z: (z0 + z1) / 2, w: z1 - z0 - 4, h: 8, yaw });
+  for (const side of [-1, 1]) {
+    rig.screens.push({ x: x0 + 3, y: 6.5, z: side * (z1 + 2.8), w: 5, h: 7, yaw });
+    rig.speakers.push({ x: x1 - 0.6, y: 9, z: side * (z1 + 0.8), w: 1, h: 5.2, d: 1 });
   }
   return rig;
 }
@@ -306,6 +313,28 @@ export function ktsCrowdPlan() {
     scale, seatY: 0.125, seed: 2025,
     standing: { zones: KTS_STANDING_PENS, spacing: 0.75 * scale, focus: { x: (x0 + x1) / 2, z: 0 } },
     performer: { x: x1 - 1, y: top, z: 0, yaw: Math.PI / 2, deck: { ...KTS_SHOW_STAGE } },
+  };
+}
+
+const ktsRoofGrid = heightGrid((x, z) => ktsRoofHeight(x, z), {
+  x0: -KTS_ROOF.base.a, x1: KTS_ROOF.base.a, z0: -KTS_ROOF.base.b, z1: KTS_ROOF.base.b, step: 2,
+});
+
+// Sight-line model of the show set-up (see src/lib/sightlines.js): the show
+// stage and screens, the two roof-hung boards (live screens during the
+// show) and the fixed roof shell round the opening.
+export function ktsSightlines() {
+  const rig = ktsShowRig();
+  const { x0, x1, z0, z1, top } = KTS_SHOW_STAGE;
+  const board = KTS_SHELL.screen;
+  return {
+    stage: { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, top },
+    screens: [
+      ...rig.screens,
+      ...[-1, 1].map((side) => ({ x: side * board.x, y: board.y, z: 0, w: board.w, h: board.h, yaw: -side * Math.PI / 2 })),
+    ],
+    obstructions: [...rigBoxes(rig), ...rig.speakers.map((box) => ({ kind: 'speaker', ...box }))],
+    ceilings: [{ kind: 'roof', height: ktsRoofGrid }],
   };
 }
 
@@ -904,6 +933,7 @@ export const kts = {
   dims: '47,459 bowl seats · 512 companion + 512 wheelchair positions · sections 101-110, 201-203, 212-240 and 501-539',
   roofLabel: 'Retractable roof structure',
   showEffects: true,
+  sightlines: ktsSightlines,
   retractableRoof: true,
   defaultCamera: { position: [58, 56, 66], target: [0, 3, 0] },
   defaultLayout: 'stadium',
@@ -1065,13 +1095,12 @@ export const kts = {
 
       const liveMat = new THREE.MeshBasicMaterial({ map: liveScreen });
       const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
-      const addScreen = (w, h, px, py, pz) => {
+      for (const { x: px, y: py, z: pz, w, h, yaw } of rig.screens) {
         const screen = createScreen(w, h, liveMat, panelMat);
-        screen.position.set(px, py, pz); screen.rotation.y = Math.PI / 2;
+        screen.position.set(px, py, pz); screen.rotation.y = yaw;
         showGroup.add(screen);
-      };
-      addScreen(z1 - z0 - 4, 8, x0 + 0.4, top + 4.2, (z0 + z1) / 2);
-      for (const side of [-1, 1]) addScreen(5, 7, x0 + 3, 6.5, side * (z1 + 2.8));
+      }
+      showGroup.add(createBoxInstances(rig.speakers, new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 })));
       showTick.push((t) => liveMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
 
       const chase = new THREE.Color();

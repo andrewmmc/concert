@@ -13,6 +13,7 @@ import {
   addGround, balustradeBoxes, canvasTexture, ceilingFade, concreteTexture, createBoxInstances, createLightsticks,
   createMovingHeads, createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, labelTexture,
 } from '../scene.js';
+import { rigBoxes } from '../lib/sightlines.js';
 import { AWE_PDF_ROWS } from './awe-seat-data.js';
 
 export const AWE_STAND_ROWS = [
@@ -344,8 +345,9 @@ export const AWE_BARRIERS = [
 
 // Concert rig: three trusses across the main stage aimed back down the hall
 // and a square truss over the substage aimed out at the floor and stands.
+// The LED backdrop and IMAG screens face the floor, flanked by PA hangs.
 export function aweShowRig() {
-  const rig = { trusses: [], fixtures: [] };
+  const rig = { trusses: [], fixtures: [], screens: [], speakers: [] };
   const half = AWE_STAGE.width / 2 - 1;
   const front = AWE_STAGE.x - AWE_STAGE.depth / 2 + 1;
   for (const x of [front, AWE_STAGE.x, AWE_STAGE.x + AWE_STAGE.depth / 2 - 1]) {
@@ -357,6 +359,12 @@ export function aweShowRig() {
     const [x1, z1] = corners[(i + 1) % 4];
     hangTruss(rig, x0, z0, x1, z1, 10.4, 3, (x, z) => [x - cx, z], true);
   });
+  const yaw = -Math.PI / 2;
+  rig.screens.push({ x: AWE_STAGE.x + AWE_STAGE.depth / 2 - 0.5, y: 0.9 + 4.6, z: AWE_STAGE.z, w: AWE_STAGE.width - 6, h: 8.4, yaw });
+  for (const side of [-1, 1]) {
+    rig.screens.push({ x: AWE_STAGE.x - 1, y: 7.4, z: side * (AWE_STAGE.width / 2 + 4.4), w: 7.2, h: 4.1, yaw, imag: true });
+    rig.speakers.push({ x: AWE_STAGE.x - AWE_STAGE.depth / 2 + 0.6, y: 8.6, z: side * (AWE_STAGE.width / 2 + 1.2), w: 0.9, h: 5.2, d: 0.9 });
+  }
   return rig;
 }
 
@@ -367,6 +375,16 @@ export function aweCrowdPlan() {
   return {
     scale: 1 / 1.35, seatY: 0.26, seed: 2023,
     performer: { x: AWE_STAGE.x - AWE_STAGE.depth / 2 + 1, y: 0.92, z: AWE_STAGE.z, yaw: -Math.PI / 2 },
+  };
+}
+
+// Sight-line model of the show set-up (see src/lib/sightlines.js).
+export function aweSightlines() {
+  const rig = aweShowRig();
+  return {
+    stage: { x: AWE_STAGE.x, z: AWE_STAGE.z, w: AWE_STAGE.depth, d: AWE_STAGE.width, top: 0.9 },
+    screens: rig.screens,
+    obstructions: [...rigBoxes(rig), ...rig.speakers.map((box) => ({ kind: 'speaker', ...box }))],
   };
 }
 
@@ -443,6 +461,7 @@ export const awe = {
   dims: `${aweSeatTotal().toLocaleString()} seats · Block 9 rows A-H estimated`,
   roofLabel: 'Arena roof structure',
   showEffects: true,
+  sightlines: aweSightlines,
   defaultCamera: { position: [0, 132, 48], target: [0, 3, 0] },
   defaultLayout: 'end-stage',
   layouts: [{ id: 'end-stage', label: 'End Stage', zh: '正面舞台' }],
@@ -640,23 +659,17 @@ export const awe = {
       const screenMat = new THREE.MeshBasicMaterial({ map: liveTex });
       const imagMat = new THREE.MeshBasicMaterial({ map: imagTex });
       const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
-      const addScreen = (w, h, material, px, py, pz) => {
-        const screen = createScreen(w, h, material, panelMat);
-        screen.position.set(px, py, pz); screen.rotation.y = -Math.PI / 2;
+      for (const { x: px, y: py, z: pz, w, h, yaw, imag } of rig.screens) {
+        const screen = createScreen(w, h, imag ? imagMat : screenMat, panelMat);
+        screen.position.set(px, py, pz); screen.rotation.y = yaw;
         showGroup.add(screen);
-      };
-      const stageBack = AWE_STAGE.x + AWE_STAGE.depth / 2;
-      addScreen(AWE_STAGE.width - 6, 8.4, screenMat, stageBack - 0.5, 0.9 + 4.6, AWE_STAGE.z);
-      for (const side of [-1, 1]) addScreen(7.2, 4.1, imagMat, AWE_STAGE.x - 1, 7.4, side * (AWE_STAGE.width / 2 + 4.4));
+      }
       showTick.push((t) => {
         screenMat.color.setScalar(0.8 + 0.2 * Math.sin(t * 2.1));
         imagMat.color.setScalar(0.85 + 0.15 * Math.sin(t * 1.3 + 1));
       });
 
-      const paMat = new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 });
-      showGroup.add(createBoxInstances([-1, 1].map((side) => ({
-        x: AWE_STAGE.x - AWE_STAGE.depth / 2 + 0.6, y: 8.6, z: side * (AWE_STAGE.width / 2 + 1.2), w: 0.9, h: 5.2, d: 0.9,
-      })), paMat));
+      showGroup.add(createBoxInstances(rig.speakers, new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 })));
 
       const trimColor = new THREE.Color();
       showTick.push((t) => {

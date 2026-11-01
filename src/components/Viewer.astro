@@ -103,6 +103,7 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
           <div class="cap" data-i18n="seat">{t('seat')}</div>
           <div class="seat-name" data-seat-main>{t('noSeatSelected')}</div>
           <div class="seat-sub" data-seat-sub>{t('selectSeatHint')}</div>
+          <p class="view-badge" data-view-badge hidden><b data-view-label></b><small data-view-detail></small></p>
         </div>
         <div class="seat-actions" data-seat-actions hidden>
           <button class="view-seat stage" type="button" data-action="stage-view" data-i18n="viewFromSeat">{t('viewFromSeat')}</button>
@@ -132,6 +133,11 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
         )}
         <div class="setting-row"><span data-i18n="crowdPerformer">{t('crowdPerformer')}</span>
           <label class="switch"><input type="checkbox" data-setting="crowd" /><span class="slider"></span></label></div>
+        {'sightlines' in venue && venue.sightlines && (
+          <div class="setting-row"><span><span data-i18n="obstructedSeats">{t('obstructedSeats')}</span>
+            <span class="view-key" aria-hidden="true"><i class="partial"></i><i class="restricted"></i></span></span>
+            <label class="switch"><input type="checkbox" data-setting="obstructed" /><span class="slider"></span></label></div>
+        )}
       </div>
 
       {planUrl && (

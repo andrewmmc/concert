@@ -59,6 +59,19 @@ const messages = {
     language: 'Language',
     traditionalChinese: 'Traditional Chinese',
     english: 'English',
+    viewClear: 'Clear view',
+    viewPartial: 'Partial view',
+    viewRestricted: 'Restricted view',
+    viewBasis: 'Show set-up, effects on',
+    viewStageHidden: 'stage {pct}% hidden',
+    viewScreenHidden: 'screens {pct}% hidden',
+    obstructedSeats: 'Tint obstructed views',
+    obstruction_plan: 'marked on official plan',
+    obstruction_speaker: 'speaker stack',
+    obstruction_truss: 'lighting truss',
+    obstruction_screen: 'screen',
+    obstruction_mixDesk: 'mixing desk',
+    obstruction_roof: 'roof',
   },
   'zh-HK': {
     siteName: '香港演唱會座位視圖',
@@ -115,6 +128,19 @@ const messages = {
     language: '語言',
     traditionalChinese: '繁體中文',
     english: 'English',
+    viewClear: '視線清晰',
+    viewPartial: '部分視線受阻',
+    viewRestricted: '視線受限',
+    viewBasis: '按開啟燈光效果的演出佈置計算',
+    viewStageHidden: '舞台 {pct}% 被遮擋',
+    viewScreenHidden: '屏幕 {pct}% 被遮擋',
+    obstructedSeats: '標示視線受阻座位',
+    obstruction_plan: '官方座位表標示',
+    obstruction_speaker: '喇叭陣列',
+    obstruction_truss: '燈架',
+    obstruction_screen: '屏幕',
+    obstruction_mixDesk: '混音台',
+    obstruction_roof: '上蓋',
   },
 };
 
@@ -310,6 +336,22 @@ export function describeSeat(locale, venue, placement, fallback) {
     main: zhSeatMain(venue.id, placement),
     sub: detail || venueText.name,
   };
+}
+
+// Badge text for a sight-line assessment from src/lib/sightlines.js, e.g.
+// "Partial view: speaker stack" with "stage 25% hidden · Show set-up, effects on".
+export function describeSightline(locale, view) {
+  const t = (key) => translate(locale, key);
+  const zh = normalizeLocale(locale) === TRADITIONAL_CHINESE;
+  const level = t(view.level === 'restricted' ? 'viewRestricted' : view.level === 'partial' ? 'viewPartial' : 'viewClear');
+  const causes = view.causes.slice(0, 2).map((kind) => t(`obstruction_${kind}`)).join(zh ? '、' : ', ');
+  const percent = (key, share) => t(key).replace('{pct}', String(Math.round(share * 100)));
+  const detail = [
+    view.stage > 0 && percent('viewStageHidden', view.stage),
+    view.screen > 0 && percent('viewScreenHidden', view.screen),
+    t('viewBasis'),
+  ].filter(Boolean).join(' · ');
+  return { label: causes ? `${level}${zh ? '：' : ': '}${causes}` : level, detail };
 }
 
 export function describeStage(locale, venue, layout, fallback) {
