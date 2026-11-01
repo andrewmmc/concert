@@ -426,14 +426,14 @@ test('venues without a sight-line model show no badge', () => {
   assert.equal(viewer.query('[data-view-badge]').hidden, true);
 });
 
-test('the obstructed-view switch tints affected seats and dims clear ones', () => {
+test('the obstructed-view switch tints affected seats and greys out clear ones', () => {
   const viewer = viewerFixture({ sightlines: blockedSeatSightlines });
   const input = viewer.query('[data-setting="obstructed"]');
   const base = (index) => new THREE.Color().fromArray(viewer.model.baseColors, index * 3);
   input.checked = true;
   input.emit('change');
   assertColor(viewer.color(0), new THREE.Color('#e0262f'));
-  assertColor(viewer.color(1), base(1).multiplyScalar(0.35));
+  assertColor(viewer.color(1), base(1).lerp(new THREE.Color('#3b3f47'), 0.85));
   input.checked = false;
   input.emit('change');
   assertColor(viewer.color(0), base(0));

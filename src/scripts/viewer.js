@@ -166,6 +166,7 @@ export function initializeViewer() {
   }
 
   const TINTS = { partial: new THREE.Color('#ff9418'), restricted: new THREE.Color('#e0262f') };
+  const CLEAR_TINT = new THREE.Color('#3b3f47');
 
   function baseColor(index) {
     const color = new THREE.Color(
@@ -175,7 +176,7 @@ export function initializeViewer() {
     );
     if (!obstructedInput?.checked) return color;
     const level = sightlines.get(index)?.level;
-    return TINTS[level] ? color.copy(TINTS[level]) : color.multiplyScalar(0.35);
+    return TINTS[level] ? color.copy(TINTS[level]) : color.lerp(CLEAR_TINT, 0.85);
   }
 
   // Recolours every seat for the obstructed-view tint in ~12 ms slices,
