@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import * as THREE from 'three';
+
 import {
   KTS_ACCESSIBLE_ROW,
   KTS_GATE_TABLES,
   KTS_GATES,
   KTS_PDF_TOTALS,
+  KTS_ROOF,
   KTS_ROW_LABELS,
   KTS_SEAT_MOSAIC,
   KTS_SECTION_IDS,
@@ -16,7 +19,12 @@ import {
   ktsShowRig,
   ktsTerraceRows,
   ktsAccessibleTotal,
+  ktsMainTrussChords,
   ktsPlacements,
+  ktsRoofHeight,
+  ktsRoofOpacity,
+  ktsRoofPanelPose,
+  ktsRoofRing,
   ktsRowHeight,
   ktsRowLabels,
   ktsSeatCount,
@@ -169,6 +177,135 @@ test('includes the upper gates called out by the plan', () => {
   assert.equal(kts.roofLabel, 'Retractable roof structure');
 });
 
+const canvasContext = () => new Proxy({}, {
+  get: (target, key) => (key in target ? target[key]
+    : String(key).startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
+});
+
+// Scene units per metre: the plan's ~0.28 m per point at PLAN_SCALE 0.12.
+const METRE = 0.12 / 0.28;
+
+function closeEnough(actual, expected, tolerance = 1e-6) {
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≉ ${expected}`);
+}
+
+test('sizes the roof opening and shell from the published stadium figures', () => {
+  const opening = ktsRoofRing(1);
+  assert.ok(Math.abs((2 * opening.a) / METRE - 141) < 0.5, 'opening runs 141 m north-south');
+  assert.ok(Math.abs((2 * opening.b) / METRE - 87) < 0.5, 'opening spans 87 m east-west');
+  assert.ok(Math.abs(KTS_ROOF.trussDepth / METRE - 20) < 1e-9);
+  assert.ok(KTS_ROOF.crownY / METRE <= 60.8, 'crown stays under the 60.8 m structure height');
+
+  assert.equal(ktsRoofHeight(0, 0), null, 'open over the pitch');
+  assert.equal(ktsRoofHeight(opening.a - 0.5, 0), null);
+  assert.equal(ktsRoofHeight(KTS_ROOF.base.a + 1, 0), null, 'nothing beyond the podium');
+  let previous = Infinity;
+  for (let x = opening.a + 0.5; x < KTS_ROOF.base.a; x += 2) {
+    const height = ktsRoofHeight(x, 0);
+    assert.ok(height <= previous + 1e-9, `shell falls toward the podium at x=${x}`);
+    previous = height;
+  }
+});
+
+test('keeps the shell and main trusses clear of every seat', () => {
+  const eye = 1.28;
+  for (const placement of ktsPlacements()) {
+    const roof = ktsRoofHeight(placement.x, placement.z);
+    assert.ok(roof !== null && roof - placement.y > 4, `${placement.sec}-${placement.row}-${placement.seat} under the shell`);
+    if (Math.abs(Math.abs(placement.x) - KTS_ROOF.trussX) < 1.5) {
+      const { bottom } = ktsMainTrussChords(placement.z);
+      assert.ok(bottom - (placement.y + eye) > 0.5, `${placement.sec}-${placement.row}-${placement.seat} below the truss`);
+    }
+  }
+  for (let z = -KTS_ROOF.trussHalfSpan; z <= KTS_ROOF.trussHalfSpan; z += 0.5) {
+    const { top, bottom } = ktsMainTrussChords(z);
+    const roof = ktsRoofHeight(KTS_ROOF.trussX, z) ?? KTS_ROOF.crownY;
+    assert.ok(top < roof && bottom < top, `truss stays inside the shell at z=${z}`);
+  }
+  closeEnough(ktsMainTrussChords(0).top - ktsMainTrussChords(0).bottom, KTS_ROOF.trussDepth, 1e-2);
+});
+
+test('fades the roof only for close-in cameras outside the bowl', () => {
+  assert.equal(ktsRoofOpacity(new THREE.Vector3(...kts.defaultCamera.position)), 1);
+  assert.equal(ktsRoofOpacity({ x: 50, y: 16.9, z: -6.8 }), 1, 'seat view from the top of an end stand');
+  assert.equal(ktsRoofOpacity({ x: 0, y: 10, z: 0 }), 1, 'inside the bowl under the opening');
+  assert.ok(ktsRoofOpacity({ x: 30, y: 40, z: 34 }) < 0.3, 'zoomed in from above');
+  assert.ok(ktsRoofOpacity({ x: 140, y: 60, z: 0 }) === 1);
+});
+
+test('slides the two roof panels between meeting over the pitch and parking over the stands', () => {
+  const opening = ktsRoofRing(1);
+  for (const side of [-1, 1]) {
+    const closed = ktsRoofPanelPose(side, 0);
+    const open = ktsRoofPanelPose(side, 1);
+    assert.equal(Math.abs(closed.inner), 0);
+    assert.ok(Math.abs(closed.outer) > opening.b, 'closed panel laps the fixed roof');
+    assert.ok(Math.abs(open.inner) > opening.b, 'open panel clears the opening');
+    assert.ok(Math.abs(open.outer) < KTS_ROOF.base.b);
+    assert.equal(Math.abs(closed.tilt), 0);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const pose = ktsRoofPanelPose(side, t);
+      for (const z of [pose.inner, pose.outer]) {
+        const roof = ktsRoofHeight(0, z) ?? KTS_ROOF.crownY;
+        assert.ok(pose.y > roof - 0.5, `panel rides above the shell at openness ${t}`);
+      }
+    }
+  }
+});
+
+test('builds an open retractable roof over the pitch with an outward pearl shell', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true, value: { createElement: () => ({ getContext: () => canvasContext() }) },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else delete globalThis.document;
+  });
+  const scene = new THREE.Scene();
+  const { roofGroup, setRoofOpen } = kts.build({ scene });
+  assert.equal(kts.retractableRoof, true);
+  roofGroup.updateMatrixWorld(true);
+  roofGroup.traverse((object) => {
+    if (!object.geometry) return;
+    object.geometry.computeBoundingBox();
+    assert.ok(object.geometry.boundingBox.min.toArray().every(Number.isFinite));
+    assert.ok(object.geometry.boundingBox.max.toArray().every(Number.isFinite));
+  });
+
+  const down = new THREE.Vector3(0, -1, 0);
+  const hits = (x, z) => new THREE.Raycaster(new THREE.Vector3(x, 80, z), down).intersectObject(roofGroup, true);
+  assert.equal(hits(0, 0).length, 0, 'panels are parked clear of the pitch');
+  assert.ok(hits(0, 30).length > 0, 'parked panel over the east-west stands');
+  assert.ok(hits(45, 0).length > 0, 'fixed roof over the end stands');
+
+  const shell = roofGroup.getObjectByName('roof-shell');
+  const position = shell.geometry.attributes.position;
+  const normal = shell.geometry.attributes.normal;
+  for (let i = 0; i < position.count; i += 97) {
+    const outward = normal.getX(i) * position.getX(i) + normal.getZ(i) * position.getZ(i);
+    assert.ok(outward > 0 || normal.getY(i) > 0.9, `shell vertex ${i} faces outward`);
+  }
+
+  setRoofOpen(false, { instant: true });
+  roofGroup.updateMatrixWorld(true);
+  assert.ok(hits(0, 0).length > 0, 'closed panels cover the pitch');
+  assert.ok(hits(0, 12).length > 0 && hits(0, -12).length > 0);
+  setRoofOpen(true);
+  roofGroup.updateMatrixWorld(true);
+  assert.ok(hits(0, 0).length > 0, 'opening animates rather than jumping');
+  setRoofOpen(true, { instant: true });
+  roofGroup.updateMatrixWorld(true);
+  assert.equal(hits(0, 0).length, 0);
+
+  shell.onBeforeRender(null, scene, { position: new THREE.Vector3(30, 40, 34) });
+  assert.ok(shell.material.opacity < 0.3);
+  assert.equal(shell.material.depthWrite, false);
+  shell.onBeforeRender(null, scene, { position: new THREE.Vector3(...kts.defaultCamera.position) });
+  assert.equal(shell.material.opacity, 1);
+  assert.equal(shell.material.depthWrite, true);
+});
+
 test('does not expose the misc source drawing as a public URL', () => {
   assert.equal(kts.planUrl, undefined);
   for (const layout of kts.layouts) assert.equal(layout.planUrl, undefined);
@@ -228,7 +365,7 @@ test('fits the suite ring, Level 5 and the roof round the seats', () => {
   assert.ok(Number.isNaN(profile.upperFront[bins / 2]));
   assert.ok(Number.isFinite(profile.upperFront[0]) && Number.isFinite(profile.upperFront[bins / 4]));
   // The retractable roof opening stays inside Level 5.
-  const { a, b } = KTS_SHELL.opening;
+  const { a, b } = ktsRoofRing(1);
   assert.ok(a < profile.upperFront[0] && b < profile.upperFront[bins / 4] && b < profile.upperFront[(3 * bins) / 4]);
 });
 
@@ -240,15 +377,17 @@ test('sets the show stage in the south stage pocket with its rig aimed up the pi
   for (const f of fixtures) {
     assert.ok(f.dirX > 0);
     assert.ok(f.x >= x0 && f.x <= x1 && f.z > z0 && f.z < z1);
-    assert.ok(f.y < KTS_SHELL.opening.y);
+    assert.ok(f.y < KTS_SHELL.rigY && KTS_SHELL.rigY < KTS_ROOF.crownY);
   }
   assert.equal(kts.showEffects, true);
 });
 
-test('hangs the end videoboards under the retractable roof, clear of the sightlines behind them', () => {
+test('hangs the end videoboards under the main trusses, clear of the sightlines behind them', () => {
   const { w, h, x, y } = KTS_SHELL.screen;
   assert.deepEqual([w, h].map((v) => Math.round(v * 2.33)), [28, 13]);
-  assert.ok(x < KTS_SHELL.opening.a && y + h / 2 < KTS_SHELL.retractableY - 0.2);
+  assert.ok(x < ktsRoofRing(1).a && x > KTS_ROOF.trussX - 2, 'hangs just inside the opening by the main truss');
+  assert.ok(y - h / 2 > ktsMainTrussChords(0).bottom, 'clear of the bottom chord');
+  assert.ok(y + h / 2 < KTS_ROOF.crownY, 'under the closed panels');
   const bottom = y - h / 2;
   const behind = ktsPlacements().filter((p) => p.sec >= 500 && Math.abs(p.x) > x && Math.abs(p.z) < w / 2);
   assert.ok(behind.length > 500);

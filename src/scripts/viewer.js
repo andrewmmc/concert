@@ -73,6 +73,7 @@ export function initializeViewer() {
   const labelsInput = root.querySelector('[data-setting="labels"]');
   const autoRotateInput = root.querySelector('[data-setting="auto-rotate"]');
   const showInput = root.querySelector('[data-setting="show-effects"]');
+  const roofOpenInput = root.querySelector('[data-setting="roof-open"]');
   const viewerPanel = root.querySelector('#viewer-controls');
   const panelButton = root.querySelector('[data-action="panel"]');
   const panelSymbol = root.querySelector('[data-panel-symbol]');
@@ -92,6 +93,7 @@ export function initializeViewer() {
   let roofGroup;
   let labelGroup;
   let showGroup;
+  let setRoofOpen;
   let describe;
   let hoveredId = -1;
   let pinnedId = -1;
@@ -249,9 +251,11 @@ export function initializeViewer() {
       roofGroup,
       labelGroup,
       showGroup,
+      setRoofOpen,
       describe,
     } = model);
     roofGroup.visible = roofInput.checked;
+    if (setRoofOpen && roofOpenInput) setRoofOpen(roofOpenInput.checked, { instant: true });
     labelGroup.visible = labelsInput.checked;
     if (showGroup && showInput) showGroup.visible = showInput.checked;
 
@@ -483,6 +487,9 @@ export function initializeViewer() {
   });
   showInput?.addEventListener('change', () => {
     if (showGroup) showGroup.visible = showInput.checked;
+  });
+  roofOpenInput?.addEventListener('change', () => {
+    setRoofOpen?.(roofOpenInput.checked);
   });
   searchInputs.forEach((input) => {
     input.addEventListener('keydown', (event) => {

@@ -46,7 +46,7 @@ function element() {
   };
 }
 
-function viewerFixture({ phone = false, showGroup } = {}) {
+function viewerFixture({ phone = false, showGroup, setRoofOpen } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -63,7 +63,7 @@ function viewerFixture({ phone = false, showGroup } = {}) {
   ];
   const model = {
     ...sceneHelpers.createSeatInstances(placements, { boxes: [{ size: [0.5, 0.1, 0.3] }] }),
-    placements, wpMeshes: [], roofGroup: new THREE.Group(), labelGroup: new THREE.Group(), showGroup,
+    placements, wpMeshes: [], roofGroup: new THREE.Group(), labelGroup: new THREE.Group(), showGroup, setRoofOpen,
     stage: new THREE.Mesh(new THREE.BoxGeometry(10, 1.2, 6)),
     describe: (seat) => ({ main: `Seat ${seat.seat}`, sub: 'Floor' }),
   };
@@ -213,6 +213,25 @@ test('the show effects switch shows and hides the venue show group', () => {
   input.checked = false;
   input.emit('change');
   assert.equal(showGroup.visible, false);
+});
+
+test('the retractable roof switch opens and closes the venue roof', () => {
+  const calls = [];
+  const viewer = viewerFixture({ setRoofOpen: (open, options) => calls.push([open, options?.instant ?? false]) });
+  const input = viewer.query('[data-setting="roof-open"]');
+  assert.deepEqual(calls, [[false, true]], 'the built model starts in the switch state without animating');
+  input.checked = true;
+  input.emit('change');
+  input.checked = false;
+  input.emit('change');
+  assert.deepEqual(calls.slice(1), [[true, false], [false, false]]);
+});
+
+test('venues without a retractable roof ignore the roof switch', () => {
+  const viewer = viewerFixture();
+  const input = viewer.query('[data-setting="roof-open"]');
+  input.checked = true;
+  assert.doesNotThrow(() => input.emit('change'));
 });
 
 test('venues without show effects ignore the switch', () => {
