@@ -332,7 +332,7 @@ test('fits the suite ring, Level 5 and the roof round the seats', () => {
   assert.ok(Number.isNaN(profile.upperFront[bins / 2]));
   assert.ok(Number.isFinite(profile.upperFront[0]) && Number.isFinite(profile.upperFront[bins / 4]));
   // The retractable roof opening stays inside Level 5.
-  const { a, b } = KTS_SHELL.opening;
+  const { a, b } = ktsRoofRing(1);
   assert.ok(a < profile.upperFront[0] && b < profile.upperFront[bins / 4] && b < profile.upperFront[(3 * bins) / 4]);
 });
 
@@ -344,15 +344,16 @@ test('sets the show stage in the south stage pocket with its rig aimed up the pi
   for (const f of fixtures) {
     assert.ok(f.dirX > 0);
     assert.ok(f.x >= x0 && f.x <= x1 && f.z > z0 && f.z < z1);
-    assert.ok(f.y < KTS_SHELL.opening.y);
+    assert.ok(f.y < KTS_SHELL.rigY && KTS_SHELL.rigY < KTS_ROOF.crownY);
   }
   assert.equal(kts.showEffects, true);
 });
 
-test('hangs the end videoboards under the retractable roof, clear of the sightlines behind them', () => {
+test('hangs the end videoboards under the main trusses, clear of the sightlines behind them', () => {
   const { w, h, x, y } = KTS_SHELL.screen;
   assert.deepEqual([w, h].map((v) => Math.round(v * 2.33)), [28, 13]);
-  assert.ok(x < KTS_SHELL.opening.a && y + h / 2 < KTS_SHELL.retractableY - 0.2);
+  assert.equal(x, KTS_ROOF.trussX);
+  assert.ok(y + h / 2 < ktsMainTrussChords(0).bottom, 'hangs below the main truss');
   const bottom = y - h / 2;
   const behind = ktsPlacements().filter((p) => p.sec >= 500 && Math.abs(p.x) > x && Math.abs(p.z) < w / 2);
   assert.ok(behind.length > 500);

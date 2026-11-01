@@ -256,20 +256,23 @@ function ringRadius(theta, { a, b, power }) {
   return Math.pow(Math.pow(c, power) + Math.pow(s, power), -1 / power);
 }
 
-// Stadium shell: the L3 corporate-suite ring between Level 2 and Level 5,
-// LED ribbon boards on both fascias, the fixed roof over the stands and the
-// retractable roof over the pitch opening.
+// Bottom chord of the east-west main trusses at mid-span.
+const TRUSS_BOTTOM_Y = KTS_ROOF.crownY - 0.7 - KTS_ROOF.trussDepth;
+
+// Bowl interior: the L3 corporate-suite ring between Level 2 and Level 5,
+// LED ribbon boards on both fascias and the back walls up to the concourse
+// roof line under the shell.
 export const KTS_SHELL = {
   bins: 240,
   suitesY: [8.15, 9.25],
   upperFasciaY: [9.25, 9.85],
   upperBaseY: 8.6,
   roofEdgeY: 17.6,
-  opening: { a: 38, b: 27, y: 19 },
-  retractableY: 20.2,
-  // Hung just inside the roof opening, high enough for the Level 5 rows
-  // behind each board to see under it.
-  screen: { w: 12, h: 5.4, x: 36, y: 17.1 },
+  // Hung under the main trusses at the ends of the opening, high enough for
+  // the Level 5 rows behind each board to see under it.
+  screen: { w: 12, h: 5.4, x: KTS_ROOF.trussX, y: TRUSS_BOTTOM_Y - 0.3 - 2.7 },
+  // Show rigging hangs from the roof steelwork.
+  rigY: KTS_ROOF.crownY - 0.7,
 };
 
 // Concert set in the stage pocket in front of the south stand (-X): stage,
@@ -968,7 +971,7 @@ export const kts = {
       showGroup.add(deck, edge);
 
       const rig = ktsShowRig();
-      showGroup.add(createTrusses(rig.trusses, shell.opening.y - 0.6));
+      showGroup.add(createTrusses(rig.trusses, shell.rigY));
       const heads = createMovingHeads(rig.fixtures, { colors: BEAM_COLORS, length: 30, radius: 2.4 });
       showGroup.add(heads.group);
       showTick.push(heads.tick);
