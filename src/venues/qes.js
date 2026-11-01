@@ -212,6 +212,11 @@ export const QES_LAYOUTS = [
     id: 'central-court', label: 'Central Court', zh: '中央場地',
     closedStands: [], floor: {},
     platforms: ['1W', '4W', '5W', '8W'], floorZones: [], stage: 'center',
+    seatPlan: {
+      status: 'verified',
+      note: 'No arena-floor seating; stand sections 1-8 follow the LCSD plan.',
+      noteZh: '沒有場地座位；看台 1 至 8 區依照康文署座位表。',
+    },
   },
 ];
 
@@ -697,9 +702,15 @@ export const qes = {
   roofLabel: 'Ceiling and lighting bridges',
   showEffects: true,
   sightlines: qesSightlines,
+  seatPlan: {
+    status: 'partial',
+    note: 'Stand sections 1-8 follow the LCSD plans. Arena-floor sections 9 and 10 use only the plans’ section totals, so their rows and seat numbers are estimated.',
+    noteZh: '看台 1 至 8 區依照康文署座位表。場地 9 及 10 區只按座位表的座位總數排列，行號及座位號碼為估算。',
+    sections: { 9: 'estimated', 10: 'estimated' },
+  },
   defaultCamera: { position: [30, 66, 50], target: [0, 2, 0] },
   defaultLayout: 'end-stage',
-  layouts: QES_LAYOUTS.map((l) => ({ id: l.id, label: l.label, zh: l.zh })),
+  layouts: QES_LAYOUTS.map((l) => ({ id: l.id, label: l.label, zh: l.zh, ...(l.seatPlan && { seatPlan: l.seatPlan }) })),
 
   sides: [
     ...QES_SEAT_MOSAIC.map(({ color, name }) => ({ color, name })),

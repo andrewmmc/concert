@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as sceneHelpers from '../src/scene.js';
 import * as i18n from '../src/lib/i18n.js';
 import * as seatLink from '../src/lib/seat-link.js';
+import * as seatPlanLib from '../src/lib/seat-plan.js';
 import * as sightlines from '../src/lib/sightlines.js';
 
 // Evaluate the controller with its imports supplied by the fixture, so these
@@ -51,7 +52,7 @@ function element() {
 
 // `phone` is false (desktop), true (portrait bottom sheet) or 'landscape'
 // (touch landscape drawer, which matches only the compact-layout query).
-function viewerFixture({ phone = false, showGroup, setRoofOpen, setTimeOfDay, safeBottom = '', search = '', navigator = {}, localStorage, sightlines: venueSightlines } = {}) {
+function viewerFixture({ phone = false, showGroup, setRoofOpen, setTimeOfDay, safeBottom = '', search = '', navigator = {}, localStorage, sightlines: venueSightlines, seatPlan } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -76,7 +77,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, setTimeOfDay, sa
     describe: (seat) => ({ main: `Seat ${seat.seat}`, sub: 'Floor' }),
   };
   model.stage.position.y = 0.6;
-  const venue = { id: 'hkc', build: () => model, sightlines: venueSightlines };
+  const venue = { id: 'hkc', build: () => model, sightlines: venueSightlines, seatPlan };
   const camera = new THREE.PerspectiveCamera();
   const controls = new OrbitControls(camera);
   controls.maxPolarAngle = Math.PI * 0.495;
@@ -109,7 +110,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, setTimeOfDay, sa
     },
   };
   runInNewContext(source + '\ninitializeViewer();', {
-    ...sceneHelpers, ...i18n, ...seatLink, ...sightlines, performance,
+    ...sceneHelpers, ...i18n, ...seatLink, ...seatPlanLib, ...sightlines, performance,
     createScene: () => engine,
     initializeLocale() {}, getActiveLocale: () => i18n.ENGLISH, localStorage,
     getVenue: () => venue, resolveLayout: () => ({ id: 'center-stage' }), venues: [venue],
@@ -428,6 +429,26 @@ test('venues without a sight-line model show no badge', () => {
   const viewer = viewerFixture();
   viewer.search(0);
   assert.equal(viewer.query('[data-view-badge]').hidden, true);
+});
+
+test('selecting a seat warns when its section is estimated or partial', () => {
+  const estimated = viewerFixture({ seatPlan: { status: 'estimated' } });
+  estimated.search(0);
+  assert.equal(estimated.query('[data-seat-plan-note]').hidden, false);
+  assert.equal(estimated.query('[data-seat-plan-note]').dataset.status, 'estimated');
+  assert.equal(estimated.query('[data-seat-plan-note]').textContent, i18n.translate(i18n.ENGLISH, 'seatEstimated'));
+  estimated.query('[data-action="clear"]').emit('click');
+  assert.equal(estimated.query('[data-seat-plan-note]').hidden, true);
+
+  const partial = viewerFixture({
+    seatPlan: { status: 'partial', sections: { 40: 'estimated' } },
+  });
+  partial.search(0);
+  assert.equal(partial.query('[data-seat-plan-note]').dataset.status, 'estimated');
+
+  const verified = viewerFixture({ seatPlan: { status: 'verified' } });
+  verified.search(0);
+  assert.equal(verified.query('[data-seat-plan-note]').hidden, true);
 });
 
 test('the obstructed-view switch tints affected seats and greys out clear ones', () => {

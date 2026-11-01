@@ -16,6 +16,8 @@ test('the home page lists a card per venue linking to its viewer routes', async 
   assert.match(source, /`\/viewer\/\$\{venueId\}\/\$\{layoutId\}\/`/);
   assert.match(source, /href=\{viewerUrl\(venue\.id, venue\.defaultLayout\)\}/);
   assert.match(source, /href=\{viewerUrl\(venue\.id, layout\.id\)\}/);
+  assert.match(source, /getVenueSeatPlan\(venue\)/);
+  assert.match(source, /SeatPlanBadge/);
 });
 
 test('the home page scrolls inside the fixed app shell', async () => {
@@ -85,4 +87,18 @@ test('phone layouts keep form controls at 16px to avoid iOS focus zoom', async (
   assert.match(phone, /\.picker, \.fields input \{ font-size: 16px; \}/);
   assert.match(phone, /transform: translateY\(calc\(100% - var\(--sheet-peek\)\)\);/);
   assert.match(css, /height: 100dvh;/);
+});
+
+test('the estimated seating-plan badge stays clickable on cards and phones', async () => {
+  const css = await readFile(new URL('../src/app.css', import.meta.url), 'utf8');
+  const home = await readFile(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
+  const viewer = await readFile(new URL('../src/components/Viewer.astro', import.meta.url), 'utf8');
+  const compact = css.slice(css.indexOf(`@media ${COMPACT_LAYOUT_QUERY} {`));
+
+  assert.match(home, /class="venue-card-plan"/);
+  assert.match(viewer, /class="viewer-plan-status"/);
+  assert.match(viewer, /data-seat-plan-note/);
+  assert.match(css, /\.venue-card-plan \{[^}]*z-index: 2;/);
+  assert.match(css, /\.plan-status summary \{/);
+  assert.match(compact, /\.viewer-plan-status \{ margin: 0 0 12px; \}/);
 });

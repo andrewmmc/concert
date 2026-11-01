@@ -22,6 +22,7 @@ import {
   seatLinkPath,
   serializeSeatParams,
 } from '../lib/seat-link.js';
+import { getSeatPlan, getSeatStatus, seatStatusKey } from '../lib/seat-plan.js';
 import { createSightlineCache } from '../lib/sightlines.js';
 import { getVenue, resolveLayout, venues } from '../venues/index.js';
 import { getActiveLocale, initializeLocale } from './locale.js';
@@ -110,6 +111,7 @@ export function initializeViewer() {
   const viewBadge = root.querySelector('[data-view-badge]');
   const viewLabel = root.querySelector('[data-view-label]');
   const viewDetail = root.querySelector('[data-view-detail]');
+  const seatPlanNote = root.querySelector('[data-seat-plan-note]');
   const searchMessage = root.querySelector('[data-search-message]');
   const searchInputs = [...root.querySelectorAll('[data-search]')];
   const stageButton = root.querySelector('[data-action="stage-view"]');
@@ -129,6 +131,8 @@ export function initializeViewer() {
   const viewerPanel = root.querySelector('#viewer-controls');
   const panelButton = root.querySelector('[data-action="panel"]');
   const panelSymbol = root.querySelector('[data-panel-symbol]');
+
+  const seatPlan = getSeatPlan(venue, layout);
 
   const engine = createScene(canvas);
   const { camera, controls, flyTo, scene, THREE } = engine;
@@ -239,6 +243,14 @@ export function initializeViewer() {
     viewDetail.textContent = text.detail;
   }
 
+  function showSeatPlanStatus(index) {
+    const status = index >= 0 ? getSeatStatus(seatPlan, placements[index]) : 'verified';
+    const key = seatStatusKey(status);
+    seatPlanNote.hidden = !key;
+    seatPlanNote.dataset.status = status;
+    seatPlanNote.textContent = key ? t(key) : '';
+  }
+
   function restoreSeat(index) {
     if (index < 0 || index === pinnedId) return;
     setSeatColor(index, baseColor(index));
@@ -270,6 +282,7 @@ export function initializeViewer() {
     seatMain.textContent = info.main;
     seatSub.textContent = info.sub;
     showSightline(index);
+    showSeatPlanStatus(index);
     updateSheetPeek();
   }
 
@@ -277,6 +290,7 @@ export function initializeViewer() {
     seatMain.textContent = t('noSeatSelected');
     seatSub.textContent = t('selectSeatHint');
     viewBadge.hidden = true;
+    showSeatPlanStatus(-1);
     updateSheetPeek();
   }
 

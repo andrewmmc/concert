@@ -458,6 +458,12 @@ export const awe = {
   name: 'AsiaWorld Expo (Hall 1 Arena)',
   zh: '亞洲國際博覽館',
   subtitle: 'Hall 1 AWA-ES-22297-23 Rev4 · MIRROR Solo Concert 2023',
+  // Block 9 rows A-H carry `estimated: true` on their placements.
+  seatPlan: {
+    status: 'partial',
+    note: 'Seats follow the AWE drawing for MIRROR 2023 (AWA-ES-22297-23 Rev4), except Block 9 rows A-H, which are estimated.',
+    noteZh: '座位依照亞博館 MIRROR 2023 圖則（AWA-ES-22297-23 Rev4），惟第 9 區 A 至 H 行為估算。',
+  },
   dims: `${aweSeatTotal().toLocaleString()} seats · Block 9 rows A-H estimated`,
   roofLabel: 'Arena roof structure',
   showEffects: true,

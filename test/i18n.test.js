@@ -35,6 +35,10 @@ test('returns localized interface and venue copy', () => {
   assert.equal(translate(TRADITIONAL_CHINESE, 'seatSurroundings'), '座位周邊');
   assert.equal(translate(ENGLISH, 'noSeatSelected'), 'No seat selected');
   assert.equal(translate(TRADITIONAL_CHINESE, 'noSeatSelected'), '尚未選擇座位');
+  assert.equal(translate(ENGLISH, 'seatPlanEstimated'), 'Estimated seating plan');
+  assert.equal(translate(TRADITIONAL_CHINESE, 'seatPlanEstimated'), '座位圖為估算');
+  assert.equal(translate(ENGLISH, 'seatPlanPartial'), 'Partly estimated seating plan');
+  assert.equal(translate(TRADITIONAL_CHINESE, 'seatPlanPartial'), '部分座位圖為估算');
   assert.equal(translate(ENGLISH, 'siteName'), 'Hong Kong & Macau Concert Seats View');
   assert.equal(translate(TRADITIONAL_CHINESE, 'siteName'), '港澳演唱會座位視圖');
   assert.equal(translate(TRADITIONAL_CHINESE, 'touchHint'), '拖曳 · 環繞  |  雙指 · 縮放  |  輕按 · 座位');

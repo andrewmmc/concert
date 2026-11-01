@@ -606,6 +606,11 @@ export const hkc = {
   name: 'Hong Kong Coliseum',
   zh: '香港體育館',
   subtitle: 'Centre Stage 360° configuration',
+  seatPlan: {
+    status: 'verified',
+    note: 'Gates, rows and seat numbers follow the LCSD centre-stage and end-stage arena plans.',
+    noteZh: '閘口、行及座位號碼依照康文署四面台及三面台場地座位表。',
+  },
   dims: 'Arena 40 m × 40 m · ceiling 23 m · inverted-pyramid roof 41 m',
   planUrl: 'https://www.lcsd.gov.hk/en/hkc/common/form/hkc_center_stage.pdf',
   showEffects: true,
