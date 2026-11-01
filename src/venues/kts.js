@@ -10,9 +10,9 @@
 // white trusses.
 import * as THREE from 'three';
 import {
-  addFrameHook, addGround, canvasTexture, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
-  createSeatInstances, createTrusses, createTubeInstances, driveShow, fillProfileGaps, hangTruss, hashUnit,
-  labelTexture, mosaicColor, profileStripGeo, radialBins, terraceRings,
+  addFrameHook, addGround, applyAtmosphere, canvasTexture, createBoxInstances, createLightsticks, createMovingHeads,
+  createScreen, createSeatInstances, createTrusses, createTubeInstances, driveShow, fillProfileGaps, hangTruss,
+  hashUnit, labelTexture, mosaicColor, profileStripGeo, radialBins, skyTexture, terraceRings,
 } from '../scene.js';
 import { heightGrid, rigBoxes } from '../lib/sightlines.js';
 import {
@@ -419,6 +419,7 @@ function addField(scene) {
   );
   infield.rotation.x = -Math.PI / 2;
   infield.position.y = 0.01;
+  infield.receiveShadow = true;
   scene.add(infield);
 
   // A 105 m × 68 m pitch at the plan's ~0.28 m per point.
@@ -430,6 +431,7 @@ function addField(scene) {
   );
   field.rotation.x = -Math.PI / 2;
   field.position.y = 0.025;
+  field.receiveShadow = true;
   field.userData.label = 'Playing Field 球場';
   scene.add(field);
   return field;
@@ -654,9 +656,12 @@ function addRoof(scene) {
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
+    // A single outward-facing surface: both sides must reach the shadow map.
+    shadowSide: THREE.DoubleSide,
   });
   const shell = new THREE.Mesh(shellGeometry(shellRings(64), { colors: pearlColor }), shellMaterial);
   shell.name = 'roof-shell';
+  shell.castShadow = true;
   group.add(shell);
 
   // Dark acoustic soffit seen from the stands.
@@ -667,10 +672,11 @@ function addRoof(scene) {
 
   const latticeMaterial = new THREE.LineBasicMaterial({ color: 0xf2eeff, transparent: true });
   group.add(new THREE.LineSegments(panelLattice(26, 180), latticeMaterial));
+  const latticeFade = [latticeMaterial, 0.14];
   const fades = [
     [shellMaterial, 1],
     [soffitMaterial, 1],
-    [latticeMaterial, 0.14],
+    latticeFade,
   ];
   shell.onBeforeRender = (_renderer, _scene, camera) => {
     const opacity = ktsRoofOpacity(camera.position);
@@ -708,9 +714,10 @@ function addRoof(scene) {
   podiumGeometry.setAttribute('position', new THREE.Float32BufferAttribute(podiumPositions, 3));
   podiumGeometry.setIndex(podiumIndex);
   podiumGeometry.computeVertexNormals();
-  group.add(new THREE.Mesh(podiumGeometry, new THREE.MeshStandardMaterial({
+  const podiumMaterial = new THREE.MeshStandardMaterial({
     color: 0x141b27, emissive: 0x111a2a, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide,
-  })));
+  });
+  group.add(new THREE.Mesh(podiumGeometry, podiumMaterial));
 
   // Main trusses: the east-west pair at the north and south ends of the
   // opening, the north-south pair along its long edges.
@@ -732,7 +739,9 @@ function addRoof(scene) {
       0.32,
     ));
   }
-  group.add(createTubeInstances(tubes, steel));
+  const trusses = createTubeInstances(tubes, steel);
+  trusses.castShadow = true;
+  group.add(trusses);
 
   // Floodlight rows slung under the bottom chords.
   const lamps = [];
@@ -748,7 +757,18 @@ function addRoof(scene) {
       lamps.push({ x, y, z, w: 0.5, h: 0.22, d: 0.5 });
     }
   }
-  group.add(createBoxInstances(lamps, new THREE.MeshBasicMaterial({ color: 0xfff4dc })));
+  const lampMaterial = new THREE.MeshBasicMaterial({ color: 0xfff4dc });
+  group.add(createBoxInstances(lamps, lampMaterial));
+  // Glare round each lamp face when the floodlights are on.
+  const halo = new THREE.Points(
+    new THREE.BufferGeometry().setFromPoints(lamps.map(({ x, y, z }) => new THREE.Vector3(x, y - 0.2, z))),
+    new THREE.PointsMaterial({
+      color: 0xfff6e4, size: 2.4, map: glowTexture(), transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }),
+  );
+  halo.name = 'floodlight-halos';
+  group.add(halo);
 
   // Rails on top of the east-west trusses for the two sliding panels.
   const railMaterial = new THREE.MeshStandardMaterial({ color: 0xc4c8d4, roughness: 0.4, metalness: 0.5 });
@@ -792,6 +812,7 @@ function addRoof(scene) {
   const panels = [-1, 1].map((side) => {
     const panel = new THREE.Mesh(new THREE.BoxGeometry(panelLength, 0.7, PANEL_WIDTH), panelFaces);
     panel.name = `roof-panel-${side < 0 ? 'west' : 'east'}`;
+    panel.castShadow = true;
     panel.add(new THREE.LineSegments(seamGeometry, seamMaterial));
     // Perimeter seal skirts that close the gap down to the fixed roof.
     const skirts = [
@@ -839,7 +860,171 @@ function addRoof(scene) {
   };
 
   scene.add(group);
-  return { group, setOpen };
+  return {
+    group,
+    setOpen,
+    openness: () => openness * openness * (3 - 2 * openness),
+    materials: {
+      shell: shellMaterial, soffit: soffitMaterial, latticeFade, glass: glassMaterial, podium: podiumMaterial,
+      lamps: lampMaterial, halo: halo.material, panel: panelMaterial, panelUnderside,
+    },
+  };
+}
+
+function glowTexture() {
+  return canvasTexture(64, 64, (x, w, h) => {
+    const halo = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    halo.addColorStop(0, 'rgba(255,255,255,1)');
+    halo.addColorStop(0.3, 'rgba(255,255,255,0.5)');
+    halo.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = halo; x.fillRect(0, 0, w, h);
+  });
+}
+
+// Day and night looks from photos of the stadium. By day the pearl cladding
+// shifts blue → violet → silver under the Kowloon Bay sky and the sun stands
+// to the south (-x) over the harbour; at night the facade LEDs wash the
+// shell, the floodlights ring the roof opening and the glazed podium
+// concourse glows warm under the Kowloon and Island skylines.
+export const KTS_TIMES_OF_DAY = {
+  day: {
+    sky: ['#3f7fc6', '#d3e4ef'],
+    fog: { color: '#c3d5e1', range: [260, 620] },
+    hemisphere: { sky: '#e4f0ff', ground: '#6a6556', intensity: 1.1 },
+    sun: { color: '#fff2de', intensity: 1.8, position: [-85, 125, 40], shadow: 80 },
+    fill: { color: '#b4ccff', intensity: 0.3 },
+    ground: '#7a7f84',
+    land: '#59605a',
+    water: '#2c6e92',
+    facade: { color: '#1d1848', intensity: 0.35, lattice: 0.14 },
+    podium: { color: '#2a3a52', intensity: 0.4 },
+    windows: 0,
+  },
+  night: {
+    sky: ['#02050d', '#1e2850'],
+    fog: { color: '#0c1226', range: [240, 560] },
+    hemisphere: { sky: '#43548a', ground: '#140f0a', intensity: 0.5 },
+    // Moonlight: too faint to cast useful shadows.
+    sun: { color: '#bccbff', intensity: 0.3, position: [55, 100, -60] },
+    fill: { color: '#5a6fb0', intensity: 0.12 },
+    ground: '#10141b',
+    land: '#0b0e13',
+    water: '#0b1a2e',
+    facade: { color: '#4a2fb0', intensity: 0.45, lattice: 0.4 },
+    podium: { color: '#ffbe73', intensity: 0.8 },
+    windows: 1,
+  },
+};
+
+export const KTS_DEFAULT_TIME = 'night';
+
+// Resolved lighting levels for a time of day, the show-effects switch and
+// the roof openness (0 closed → 1 open).
+export function ktsAtmosphere(time, { show = false, openness = 1 } = {}) {
+  const night = time === 'night';
+  const preset = KTS_TIMES_OF_DAY[night ? 'night' : 'day'];
+  const covered = 1 - openness;
+  let floodlights;
+  // Sports lighting runs full for a night event and dims to working light
+  // under the show rig; by day it only makes up for a closed roof.
+  if (night) floodlights = show ? 0.12 : 1;
+  else floodlights = show ? 0 : 0.6 * covered;
+  return {
+    time: night ? 'night' : 'day',
+    preset,
+    // Skylight into the bowl falls as the panels close over the opening.
+    hemisphere: preset.hemisphere.intensity * (0.65 + 0.35 * openness),
+    sunShadows: Boolean(preset.sun.shadow),
+    floodlights,
+    concourse: night ? 1 : 0,
+    house: show ? 0.2 : night ? 0.35 : 0.6,
+    facade: night ? (show ? 'show' : 'glow') : 'daylight',
+  };
+}
+
+// Distant context: Kowloon Bay south of the glass wall, Kowloon blocks round
+// the other sides with Lion Rock behind, and the Island skyline across the water.
+export const KTS_HARBOUR = { x0: -400, x1: -112 };
+
+function addSurroundings(scene) {
+  const group = new THREE.Group();
+  const landMaterial = new THREE.MeshStandardMaterial({ color: 0x59605a, roughness: 1 });
+  const land = new THREE.Mesh(new THREE.CircleGeometry(560, 64), landMaterial);
+  land.rotation.x = -Math.PI / 2;
+  land.position.y = -0.2;
+  const waterMaterial = new THREE.MeshStandardMaterial({ color: 0x2c6e92, roughness: 0.18, metalness: 0.35 });
+  const { x0, x1 } = KTS_HARBOUR;
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, 1000), waterMaterial);
+  water.rotation.x = -Math.PI / 2;
+  water.position.set((x0 + x1) / 2, -0.12, 0);
+  group.add(land, water);
+
+  const blocks = [];
+  for (let i = 0; i < 150; i++) {
+    const theta = hashUnit(`kts-block-a${i}`) * Math.PI * 2;
+    if (Math.cos(theta) < -0.45) continue;
+    const r = 190 + hashUnit(`kts-block-r${i}`) * 190;
+    const h = 8 + Math.pow(hashUnit(`kts-block-h${i}`), 2.5) * 40;
+    blocks.push({
+      x: r * Math.cos(theta), y: h / 2, z: r * Math.sin(theta), yaw: theta,
+      w: 7 + hashUnit(`kts-block-w${i}`) * 9, h, d: 7 + hashUnit(`kts-block-d${i}`) * 9,
+    });
+  }
+  for (let z = -320; z <= 320; z += 11) {
+    const h = 18 + Math.pow(hashUnit(`kts-island-h${z}`), 1.6) * 80;
+    blocks.push({ x: x0 - 14 - hashUnit(`kts-island-x${z}`) * 40, y: h / 2, z, w: 9, h, d: 8 });
+  }
+  const windows = canvasTexture(64, 128, (x, w, h) => {
+    x.fillStyle = '#000000'; x.fillRect(0, 0, w, h);
+    for (let row = 0; row < 32; row++) {
+      for (let col = 0; col < 8; col++) {
+        if (hashUnit(`kts-window${row}-${col}`) < 0.45) continue;
+        x.fillStyle = hashUnit(`kts-warm${row}-${col}`) < 0.7 ? '#ffd9a0' : '#cfe4ff';
+        x.fillRect(col * 8 + 2, row * 4 + 1, 4, 2);
+      }
+    }
+  });
+  const buildingMaterial = new THREE.MeshStandardMaterial({
+    color: 0xa7aeb6, roughness: 0.8, emissive: 0xffffff, emissiveMap: windows, emissiveIntensity: 0,
+  });
+  group.add(createBoxInstances(blocks, buildingMaterial));
+
+  const hillMaterial = new THREE.MeshStandardMaterial({ color: 0x4f6b4f, roughness: 1, flatShading: true });
+  // Lion Rock rises north of Kai Tak (+x); the Island's peaks back its skyline.
+  for (const [x, z, radius, height] of [[430, -60, 110, 70], [400, 120, 90, 48], [-520, -140, 120, 62], [-500, 160, 110, 55]]) {
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 9), hillMaterial);
+    hill.position.set(x, height / 2 - 0.2, z);
+    group.add(hill);
+  }
+  scene.add(group);
+  return { land: landMaterial, water: waterMaterial, buildings: buildingMaterial, hills: hillMaterial };
+}
+
+// Warm spill on the plaza from the lit podium concourse.
+function addConcourseGlow(scene) {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  const segments = 200;
+  for (let i = 0; i <= segments; i++) {
+    const theta = (i / segments) * Math.PI * 2;
+    const radius = ringRadius(theta, ktsRoofRing(0));
+    for (const [offset, level] of [[-0.3, 1], [10, 0]]) {
+      positions.push((radius + offset) * Math.cos(theta), 0.02, (radius + offset) * Math.sin(theta));
+      colors.push(level, level * 0.74, level * 0.45);
+    }
+    if (i < segments) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  const glow = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  glow.name = 'concourse-glow';
+  scene.add(glow);
+  return glow;
 }
 
 function planBox(scene, material, [left, top, right, bottom], y, height) {
@@ -935,6 +1120,7 @@ export const kts = {
   showEffects: true,
   sightlines: ktsSightlines,
   retractableRoof: true,
+  dayNight: true,
   defaultCamera: { position: [58, 56, 66], target: [0, 3, 0] },
   defaultLayout: 'stadium',
   layouts: [{ id: 'stadium', label: 'Stadium', zh: '主場館' }],
@@ -948,11 +1134,14 @@ export const kts = {
   ],
 
   build(ctx) {
-    const { scene } = ctx;
+    const { scene, environment } = ctx;
     const shell = KTS_SHELL;
     const { bins } = shell;
 
-    addGround(scene, 120, 0x070c10, -0.04);
+    const ground = addGround(scene, 120, 0x070c10, -0.04);
+    ground.receiveShadow = true;
+    const surroundings = addSurroundings(scene);
+    const concourseGlow = addConcourseGlow(scene);
     const stage = addField(scene);
     addHospitality(scene);
 
@@ -969,7 +1158,7 @@ export const kts = {
     /* stepped light-grey concrete terraces under every tier */
     const terraceMat = new THREE.MeshStandardMaterial({ color: 0x6a6d73, roughness: 0.95, side: THREE.DoubleSide });
     for (const group of ktsTerraceRows(placements)) {
-      if (group.rows.length) strip(terraceRings(group.rows, group.base), terraceMat);
+      if (group.rows.length) strip(terraceRings(group.rows, group.base), terraceMat).receiveShadow = true;
     }
 
     /* the L3 corporate-suite glazing between the tiers, the Level 5 front
@@ -1037,6 +1226,7 @@ export const kts = {
       altShade: 0.02,
       roughness: 0.6,
     });
+    seats.receiveShadow = true;
     scene.add(seats);
 
     /* the two 27.84 m × 12.48 m videoboards hung at the ends of the bowl */
@@ -1066,10 +1256,15 @@ export const kts = {
       scene.add(board);
     }
 
-    const { group: roofGroup, setOpen: setRoofOpen } = addRoof(scene);
+    const roof = addRoof(scene);
+    const { group: roofGroup, setOpen: setRoofOpen } = roof;
 
     const houseLight = new THREE.HemisphereLight(0xf4f2ee, 0x26302a, 0.6);
     scene.add(houseLight);
+    // The roof-perimeter sports lighting, aimed down into the bowl.
+    const floodlight = new THREE.DirectionalLight(0xf2f5ff, 0);
+    floodlight.position.set(0, 80, 0);
+    scene.add(floodlight);
 
     /* concert show: a stage in the south stage pocket with its LED wall,
        lighting trusses and moving heads, colour-chasing ribbon boards and
@@ -1114,11 +1309,72 @@ export const kts = {
       showTick.push(sticks.tick);
     }
     scene.add(showGroup);
+
+    /* day / night: sky, sun or moon, floodlights, the facade LEDs and the
+       lit concourse, re-resolved whenever the time, show or roof changes */
+    let time = KTS_DEFAULT_TIME;
+    let lookKey = '';
+    const skies = {};
+    const mats = roof.materials;
+    const lampOff = new THREE.Color(0x6f737b);
+    const lampOn = new THREE.Color(0xfff4dc);
+    const applyLook = (showOn) => {
+      const openness = roof.openness();
+      const key = `${time}|${showOn}|${openness.toFixed(3)}`;
+      if (key === lookKey) return;
+      lookKey = key;
+      const look = ktsAtmosphere(time, { show: showOn, openness });
+      const { preset } = look;
+      if (environment) {
+        skies[time] ??= skyTexture(...preset.sky);
+        applyAtmosphere(environment, {
+          background: skies[time],
+          fog: preset.fog,
+          hemisphere: { ...preset.hemisphere, intensity: look.hemisphere },
+          sun: preset.sun,
+          fill: preset.fill,
+        });
+      }
+      houseLight.intensity = look.house;
+      floodlight.intensity = 1.6 * look.floodlights;
+      mats.lamps.color.copy(lampOff).lerp(lampOn, Math.min(1, look.floodlights * 1.5));
+      mats.halo.opacity = look.floodlights * (look.time === 'night' ? 0.9 : 0.4);
+      mats.panelUnderside.emissiveIntensity = look.time === 'night' ? 0.15 + 0.85 * look.floodlights : 1;
+      mats.soffit.emissive.setHex(0x2a2f3a).multiplyScalar(look.time === 'night' ? look.floodlights : 0.4);
+      mats.shell.emissive.set(preset.facade.color);
+      mats.shell.emissiveIntensity = preset.facade.intensity;
+      mats.latticeFade[0].color.set(look.time === 'night' ? '#d9ccff' : '#f2eeff');
+      mats.latticeFade[1] = preset.facade.lattice;
+      mats.podium.emissive.set(preset.podium.color);
+      mats.podium.emissiveIntensity = preset.podium.intensity;
+      mats.glass.emissive.setHex(look.time === 'night' ? 0x1d2a4a : 0x10283a);
+      concourseGlow.material.opacity = 0.55 * look.concourse;
+      concourseGlow.visible = look.concourse > 0;
+      ground.material.color.set(preset.ground);
+      surroundings.land.color.set(preset.land);
+      surroundings.water.color.set(preset.water);
+      surroundings.buildings.emissiveIntensity = preset.windows;
+      surroundings.hills.color.set(look.time === 'night' ? '#141a18' : '#4f6b4f');
+    };
+    // At night the facade LEDs run a colour show while the concert is on.
+    const facadeHue = new THREE.Color();
+    showTick.push((t) => {
+      if (time !== 'night') return;
+      facadeHue.setHSL((0.8 + 0.14 * Math.sin(t * 0.35)) % 1, 0.9, 0.32);
+      mats.shell.emissive.copy(facadeHue);
+      mats.latticeFade[0].color.copy(facadeHue).lerp(lampOn, 0.5);
+    });
     driveShow(scene, showGroup, showTick, (on) => {
-      houseLight.intensity = on ? 0.2 : 0.6;
+      applyLook(on);
       boardMat.map = on ? liveScreen : houseScreen;
       if (!on) for (const mat of ribbonMats) mat.color.setRGB(1, 1, 1);
     });
+    const setTimeOfDay = (mode) => {
+      time = mode === 'day' ? 'day' : 'night';
+      lookKey = '';
+      applyLook(showGroup.visible);
+    };
+    setTimeOfDay(time);
 
     const labelGroup = addLabels(scene, placements);
 
@@ -1130,8 +1386,8 @@ export const kts = {
     });
 
     return {
-      placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, setRoofOpen, describe,
-      crowd: ktsCrowdPlan(),
+      placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, setRoofOpen,
+      setTimeOfDay, describe, crowd: ktsCrowdPlan(),
     };
   },
 };

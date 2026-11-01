@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 import {
   addFrameHook,
+  applyAtmosphere,
   balustradeBoxes,
   ceilingFade,
   createBoxInstances,
@@ -484,4 +485,41 @@ test('setLightstickTheme recolours painted light-sticks and moving heads live', 
   assert.equal(getLightstickTheme(), 'mixed');
   sync();
   assert.equal(rgb(0), 0xfff6e6);
+});
+
+test('applies a sky, fog and light preset and toggles sun shadows', () => {
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x000000, 1, 2);
+  const clear = [];
+  const environment = {
+    scene,
+    renderer: { setClearColor: (color) => clear.push(color) },
+    hemisphere: new THREE.HemisphereLight(),
+    sun: new THREE.DirectionalLight(),
+    fill: new THREE.DirectionalLight(),
+  };
+  const background = new THREE.Color('#123456');
+  applyAtmosphere(environment, {
+    background,
+    fog: { color: '#abcdef', range: [100, 300] },
+    hemisphere: { sky: '#ffffff', ground: '#000000', intensity: 0.7 },
+    sun: { color: '#ffeedd', intensity: 2, position: [-30, 40, 0], shadow: 60 },
+    fill: { color: '#0000ff', intensity: 0.2 },
+  });
+  assert.equal(scene.background, background);
+  assert.equal(scene.fog.color.getHexString(), 'abcdef');
+  assert.deepEqual([scene.fog.near, scene.fog.far], [100, 300]);
+  assert.deepEqual(clear, ['#abcdef']);
+  assert.equal(environment.hemisphere.intensity, 0.7);
+  assert.equal(environment.hemisphere.groundColor.getHexString(), '000000');
+  assert.equal(environment.sun.castShadow, true);
+  assert.deepEqual(environment.sun.position.toArray(), [-30, 40, 0]);
+  const { camera } = environment.sun.shadow;
+  assert.deepEqual([camera.left, camera.right, camera.top, camera.bottom], [-60, 60, 60, -60]);
+  assert.ok(camera.far > environment.sun.position.length());
+  assert.equal(environment.fill.intensity, 0.2);
+
+  applyAtmosphere(environment, { sun: { color: '#ffffff', intensity: 0.3, position: [0, 50, 0] } });
+  assert.equal(environment.sun.castShadow, false);
+  assert.equal(scene.background, background, 'omitted fields are left alone');
 });

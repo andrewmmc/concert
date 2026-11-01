@@ -125,6 +125,7 @@ export function initializeViewer() {
   const obstructedInput = root.querySelector('[data-setting="obstructed"]');
   const lightstickRow = root.querySelector('[data-lightsticks]');
   const lightstickCustom = root.querySelector('[data-lightstick-custom]');
+  const nightInput = root.querySelector('[data-setting="night"]');
   const viewerPanel = root.querySelector('#viewer-controls');
   const panelButton = root.querySelector('[data-action="panel"]');
   const panelSymbol = root.querySelector('[data-panel-symbol]');
@@ -145,6 +146,7 @@ export function initializeViewer() {
   let labelGroup;
   let showGroup;
   let setRoofOpen;
+  let setTimeOfDay;
   let describe;
   let model;
   let crowd = null;
@@ -414,7 +416,7 @@ export function initializeViewer() {
   function buildModel() {
     disposeGroup(modelGroup);
     crowd = null;
-    model = venue.build({ scene: modelGroup }, { layout: layout.id });
+    model = venue.build({ scene: modelGroup, environment: engine.environment }, { layout: layout.id });
     ({
       placements,
       seats,
@@ -426,6 +428,7 @@ export function initializeViewer() {
       labelGroup,
       showGroup,
       setRoofOpen,
+      setTimeOfDay,
       describe,
     } = model);
     sightlines = createSightlineCache(placements, venue.sightlines?.(layout.id));
@@ -435,6 +438,7 @@ export function initializeViewer() {
     if (showGroup && showInput) showGroup.visible = showInput.checked;
     syncCrowd();
     syncLightstickRow();
+    if (setTimeOfDay && nightInput) setTimeOfDay(nightInput.checked ? 'night' : 'day');
 
     const framing = defaultFraming();
     camera.position.copy(framing.position);
@@ -680,6 +684,9 @@ export function initializeViewer() {
   obstructedInput?.addEventListener('change', refreshSeatTints);
   roofOpenInput?.addEventListener('change', () => {
     setRoofOpen?.(roofOpenInput.checked);
+  });
+  nightInput?.addEventListener('change', () => {
+    setTimeOfDay?.(nightInput.checked ? 'night' : 'day');
   });
   searchInputs.forEach((input) => {
     input.addEventListener('keydown', (event) => {

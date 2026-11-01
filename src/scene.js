@@ -555,6 +555,57 @@ export function fitCameraPosition(target, position, aspect, { referenceAspect = 
   return position.map((value, axis) => target[axis] + (value - target[axis]) * scale);
 }
 
+// Vertical sky gradient for `scene.background`, from `top` down to `horizon`.
+export function skyTexture(top, horizon) {
+  return canvasTexture(4, 256, (x, w, h) => {
+    const grad = x.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, top);
+    grad.addColorStop(0.75, horizon);
+    grad.addColorStop(1, horizon);
+    x.fillStyle = grad; x.fillRect(0, 0, w, h);
+  });
+}
+
+// Applies a sky, fog and light preset to the `environment` returned by
+// createScene. `sun.shadow` (half-width of the shadowed area round the
+// origin) turns on sun shadows; omit it to switch them off.
+export function applyAtmosphere(environment, { background, fog, hemisphere, sun, fill }) {
+  const { scene, renderer } = environment;
+  if (background !== undefined) scene.background = background;
+  if (fog) {
+    scene.fog.color.set(fog.color);
+    [scene.fog.near, scene.fog.far] = fog.range;
+    renderer?.setClearColor(fog.color);
+  }
+  if (hemisphere) {
+    environment.hemisphere.color.set(hemisphere.sky);
+    environment.hemisphere.groundColor.set(hemisphere.ground);
+    environment.hemisphere.intensity = hemisphere.intensity;
+  }
+  if (sun) {
+    const light = environment.sun;
+    light.color.set(sun.color);
+    light.intensity = sun.intensity;
+    light.position.fromArray(sun.position);
+    light.castShadow = Boolean(sun.shadow);
+    if (sun.shadow) {
+      const camera = light.shadow.camera;
+      camera.left = camera.bottom = -sun.shadow;
+      camera.right = camera.top = sun.shadow;
+      camera.near = 1;
+      camera.far = light.position.length() + sun.shadow * 2;
+      camera.updateProjectionMatrix();
+      light.shadow.mapSize.set(2048, 2048);
+      light.shadow.bias = -0.0004;
+      light.shadow.normalBias = 0.04;
+    }
+  }
+  if (fill) {
+    environment.fill.color.set(fill.color);
+    environment.fill.intensity = fill.intensity;
+  }
+}
+
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -575,7 +626,12 @@ export function createScene(canvas) {
   controls.autoRotateSpeed = 0.7;
   controls.target.set(0, 4, 0);
 
-  scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x1a1410, 1.0));
+  // Shadows stay off until a venue's atmosphere sets `sun.castShadow`.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const hemisphere = new THREE.HemisphereLight(0xbfd4ff, 0x1a1410, 1.0);
+  scene.add(hemisphere);
   const sun = new THREE.DirectionalLight(0xffffff, 1.35);
   sun.position.set(60, 95, 35);
   scene.add(sun);
@@ -638,6 +694,7 @@ export function createScene(canvas) {
     animate,
     flyTo,
     isFlying: () => !!fly,
+    environment: { scene, renderer, hemisphere, sun, fill },
     resize: onResize,
     destroy() {
       running = false;
@@ -1096,6 +1153,7 @@ export function addGround(scene, radius, color = 0x070b11, y = -0.04) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = y;
   scene.add(ground);
+  return ground;
 }
 
 // Rectangle outline on the floor, e.g. arena floor or seating-block bounds.
