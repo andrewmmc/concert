@@ -6,6 +6,7 @@ import {
   getSeatView,
   HOVER,
   PIN,
+  setLightstickTheme,
 } from '../scene.js';
 import {
   describeSeat,
@@ -40,6 +41,32 @@ function disposeGroup(group) {
 
 function goToViewer(venueId, layoutId) {
   location.assign(`/viewer/${venueId}/${layoutId}/`);
+}
+
+const LIGHTSTICK_STORAGE_KEY = 'concert-lightsticks';
+
+function storage() {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function savedLightstickTheme() {
+  try {
+    return storage()?.getItem(LIGHTSTICK_STORAGE_KEY);
+  } catch {
+    return undefined;
+  }
+}
+
+function saveLightstickTheme(theme) {
+  try {
+    storage()?.setItem(LIGHTSTICK_STORAGE_KEY, theme);
+  } catch {
+    // Keep the active theme even when persistence is unavailable.
+  }
 }
 
 export function shouldDestroyViewer(event) {
@@ -90,6 +117,8 @@ export function initializeViewer() {
   const showInput = root.querySelector('[data-setting="show-effects"]');
   const crowdInput = root.querySelector('[data-setting="crowd"]');
   const roofOpenInput = root.querySelector('[data-setting="roof-open"]');
+  const lightstickRow = root.querySelector('[data-lightsticks]');
+  const lightstickCustom = root.querySelector('[data-lightstick-custom]');
   const viewerPanel = root.querySelector('#viewer-controls');
   const panelButton = root.querySelector('[data-action="panel"]');
   const panelSymbol = root.querySelector('[data-panel-symbol]');
@@ -202,6 +231,24 @@ export function initializeViewer() {
     seatMain.textContent = t('noSeatSelected');
     seatSub.textContent = t('selectSeatHint');
     updateSheetPeek();
+  }
+
+  function applyLightstickTheme(value) {
+    const theme = setLightstickTheme(value);
+    if (!lightstickRow) return theme;
+    const custom = theme.startsWith('#');
+    for (const radio of lightstickRow.querySelectorAll('input[type="radio"]')) radio.checked = radio.value === theme;
+    const customSwatch = lightstickCustom.parentElement;
+    customSwatch.classList.toggle('active', custom);
+    if (custom) {
+      lightstickCustom.value = theme;
+      customSwatch.style.setProperty('--swatch', theme);
+    }
+    return theme;
+  }
+
+  function syncLightstickRow() {
+    if (lightstickRow) lightstickRow.hidden = !showInput?.checked;
   }
 
   function setViewMode(mode) {
@@ -341,6 +388,7 @@ export function initializeViewer() {
     labelGroup.visible = labelsInput.checked;
     if (showGroup && showInput) showGroup.visible = showInput.checked;
     syncCrowd();
+    syncLightstickRow();
 
     const framing = defaultFraming();
     camera.position.copy(framing.position);
@@ -348,6 +396,7 @@ export function initializeViewer() {
     controls.update();
   }
 
+  applyLightstickTheme(savedLightstickTheme());
   buildModel();
 
   const raycaster = new THREE.Raycaster();
@@ -573,6 +622,13 @@ export function initializeViewer() {
   });
   showInput?.addEventListener('change', () => {
     if (showGroup) showGroup.visible = showInput.checked;
+    syncLightstickRow();
+  });
+  lightstickRow?.addEventListener('change', (event) => {
+    if (event.target.name === 'lightstick-theme') saveLightstickTheme(applyLightstickTheme(event.target.value));
+  });
+  lightstickRow?.addEventListener('input', (event) => {
+    if (event.target === lightstickCustom) saveLightstickTheme(applyLightstickTheme(lightstickCustom.value));
   });
   crowdInput?.addEventListener('change', syncCrowd);
   roofOpenInput?.addEventListener('change', () => {
