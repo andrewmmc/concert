@@ -2,15 +2,16 @@
 // Seat identities follow the source drawing, with estimated Block 9 rows A-H
 // restored at the user's request. Wheelchair/helper positions are omitted.
 // The interior follows photos of AsiaWorld-Arena since its 2021 retractable
-// seat-riser refit: charcoal tip-up seats on dark risers with amber-lit aisle
-// steps, white handrails and crowd barriers, black walls carrying the lit
+// seat-riser refit: purple tip-up seats on dark risers with amber-lit aisle
+// steps, black steel picket balustrades, grey hoop grab handles on the aisle
+// seats, white crowd barriers, black walls carrying the lit
 // amber block numbers, black floor chairs on the concrete hall floor and a
 // black 19 m ceiling hung from a deep square grid of steel girders.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  addGround, canvasTexture, ceilingFade, concreteTexture, createBoxInstances, createLightsticks, createMovingHeads,
-  createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, labelTexture,
+  addGround, balustradeBoxes, canvasTexture, ceilingFade, concreteTexture, createBoxInstances, createLightsticks,
+  createMovingHeads, createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, labelTexture,
 } from '../scene.js';
 import { AWE_PDF_ROWS } from './awe-seat-data.js';
 
@@ -20,8 +21,9 @@ export const AWE_STAND_ROWS = [
 ];
 export const AWE_FLOOR_ROWS = ['AA', 'AB', 'AC', ...AWE_STAND_ROWS];
 const LOWER_TIER_ROWS = 12;
-// Charcoal tip-up seats on the retractable risers; black folding floor chairs.
-export const AWE_SEAT_COLORS = { stand: '#474b53', floor: '#26282d' };
+// Purple tip-up seats on the retractable risers, sampled from the lit seat
+// faces in AWE's own Hall 1 photos; black folding floor chairs.
+export const AWE_SEAT_COLORS = { stand: '#694e7a', floor: '#26282d' };
 const STAND_SEATS = { name: 'Stand seats', color: AWE_SEAT_COLORS.stand };
 const FLOOR_CHAIRS = { name: 'Floor chairs', color: AWE_SEAT_COLORS.floor };
 const SIGN_AMBER = '#f4b544';
@@ -149,6 +151,13 @@ const AISLE_MAX = 2;
 // Rows M and N sit 33.2 pt apart on the drawing: one row pitch plus the
 // cross-aisle between the lower and upper tiers.
 export const AWE_CROSS_AISLE = (33.2 - 11.33) * PDF_SCALE;
+// Unglazed black steel picket balustrades where the venue's Seat Riser
+// Protective Barrier Location plan marks them: 0.8 m along the stand fronts
+// and 1.1 m round each vomitory cut into rows N-S below row T. The
+// cross-aisle in front of row N has none.
+export const AWE_FRONT_RAIL_HEIGHT = 0.8 / 1.35;
+export const AWE_VOM_RAIL_HEIGHT = 1.1 / 1.35;
+export const AWE_VOM_TOP_ROW = LOWER_TIER_ROWS + 5;
 
 function facing(yaw) {
   return { fx: Math.sin(yaw), fz: Math.cos(yaw) };
@@ -204,9 +213,10 @@ function wallDistance(x, z, yaw) {
 // Boxes for the retractable risers: concrete-grey treads under every seat
 // row, aisle stairs at two steps per row with amber nosing lights, the
 // cross-aisle in front of row N, solid infill behind each block's back row
-// to the wall, black stand-front panels and white handrails.
+// to the wall, black stand-front fascias and the picket balustrades. `hoops`
+// places the grab handles on both aisle seats of each stepped row.
 export function aweRiserBoxes(placements) {
-  const out = { treads: [], stairs: [], nosings: [], walkways: [], panels: [], rails: [], glass: [] };
+  const out = { treads: [], stairs: [], nosings: [], walkways: [], panels: [], rails: [], hoops: [] };
   const byBlock = new Map();
   const rows = aweStandRows(placements);
   for (const row of rows) {
@@ -220,11 +230,31 @@ export function aweRiserBoxes(placements) {
     const s = (s0 + s1) / 2;
     return { x: seg.x + fx * s, z: seg.z + fz * s, y: (y0 + y1) / 2, yaw: seg.yaw, w, h: y1 - y0, d: s1 - s0 };
   };
+  // The point `s` along a segment's facing and `l` across it.
+  const at = (seg, s, l = 0) => {
+    const { fx, fz } = facing(seg.yaw);
+    return { x: seg.x + fx * s + Math.cos(seg.yaw) * l, z: seg.z + fz * s - Math.sin(seg.yaw) * l };
+  };
+  const across = (seg, p) => (p.x - seg.x) * Math.cos(seg.yaw) - (p.z - seg.z) * Math.sin(seg.yaw);
+  const inVom = (row) => row.rowIndex >= LOWER_TIER_ROWS && row.rowIndex < AWE_VOM_TOP_ROW;
+  // Gaps in rows N-S wider than an aisle are vomitories (1.5 in Blocks 8 and 10).
+  const vomGap = (row, seg) => inVom(row) && (seg?.kind === 'fill' || (seg?.kind === 'aisle' && seg.w > 1.35));
+  // Whether `row` has a riser under (x, z) outside a vomitory.
+  const covers = (row, p) => Boolean(row) && row.segments.some((seg) => {
+    if (vomGap(row, seg)) return false;
+    const { fx, fz } = facing(seg.yaw);
+    const s = (p.x - seg.x) * fx + (p.z - seg.z) * fz;
+    return Math.abs(across(seg, p)) <= seg.w / 2 + 0.08 && Math.abs(s) <= ROW_PITCH * 0.6;
+  });
+  const frontRail = (seg, y, h, w = seg.w + 0.02) => {
+    out.rails.push(...balustradeBoxes({ ...at(seg, TREAD_FRONT - 0.03), yaw: seg.yaw, w, y, h }));
+  };
   for (const blockRows of byBlock.values()) {
     const first = Math.min(...blockRows.map((r) => r.rowIndex));
     const last = Math.max(...blockRows.map((r) => r.rowIndex));
+    const byIndex = new Map(blockRows.map((r) => [r.rowIndex, r]));
     for (const row of blockRows) {
-      for (const seg of row.segments) {
+      row.segments.forEach((seg, i) => {
         if (seg.kind === 'aisle') {
           const halfY = row.y - ROW_RISE / 2;
           const mid = (TREAD_FRONT - TREAD_BACK) / 2;
@@ -241,14 +271,40 @@ export function aweRiserBoxes(placements) {
           const walkY = row.y - ROW_RISE - TIER_STEP;
           const edge = TREAD_FRONT + AWE_CROSS_AISLE;
           out.walkways.push(box(seg, TREAD_FRONT, edge, 0, walkY));
-          out.glass.push(box(seg, edge - 0.04, edge, walkY, walkY + 0.85));
-          out.rails.push(box(seg, edge - 0.06, edge + 0.02, walkY + 0.85, walkY + 0.91));
         }
-        if (row.rowIndex === first && seg.kind !== 'aisle') {
-          out.panels.push(box(seg, TREAD_FRONT, TREAD_FRONT + 0.06, 0, row.y + 0.7));
-          out.rails.push(box(seg, TREAD_FRONT - 0.01, TREAD_FRONT + 0.07, row.y + 0.7, row.y + 0.76));
+        if (row.rowIndex === first) {
+          // The front rail runs on across the aisle foot as a gate.
+          const base = seg.kind === 'aisle' ? row.y - ROW_RISE / 2 : row.y;
+          if (seg.kind !== 'aisle') out.panels.push(box(seg, TREAD_FRONT, TREAD_FRONT + 0.06, 0, row.y + 0.03));
+          frontRail(seg, base, row.y + AWE_FRONT_RAIL_HEIGHT - base);
+        } else if (seg.kind === 'seat' && row.rowIndex !== LOWER_TIER_ROWS && !covers(byIndex.get(row.rowIndex - 1), at(seg, ROW_PITCH))) {
+          frontRail(seg, row.y, row.rowIndex === AWE_VOM_TOP_ROW ? AWE_VOM_RAIL_HEIGHT : AWE_FRONT_RAIL_HEIGHT, SEAT_SPAN + 0.14);
         }
-      }
+        // Side rails along the seats flanking a vomitory, stepping with the rows.
+        if (seg.kind === 'seat' && inVom(row)) {
+          for (const step of [-1, 1]) {
+            const next = row.segments[i + step];
+            const prev = row.segments[i - step];
+            let side;
+            if (vomGap(row, next)) side = Math.sign(across(seg, next));
+            else if (!next && prev) {
+              side = -Math.sign(across(seg, prev));
+              const beyond = at(seg, -(AWE_VOM_TOP_ROW - row.rowIndex) * ROW_PITCH, side * (SEAT_SPAN / 2 + 0.3));
+              if (!covers(byIndex.get(AWE_VOM_TOP_ROW), beyond)) side = 0;
+            }
+            if (!side) continue;
+            out.rails.push(...balustradeBoxes({
+              ...at(seg, (TREAD_FRONT - TREAD_BACK) / 2, side * (SEAT_SPAN / 2 + 0.03)),
+              yaw: seg.yaw + Math.PI / 2, w: ROW_PITCH, y: row.y, h: AWE_VOM_RAIL_HEIGHT,
+            }));
+          }
+        }
+        if (seg.kind === 'aisle' && seg.w >= 0.8 && !vomGap(row, seg)) {
+          for (const side of [-1, 1]) {
+            out.hoops.push({ ...at(seg, -0.05, side * (seg.w / 2 - 0.02)), y: row.y + 0.5, yaw: seg.yaw + Math.PI / 2 });
+          }
+        }
+      });
     }
   }
   return out;
@@ -403,7 +459,7 @@ export const awe = {
 
     const placements = awePlacements();
 
-    /* retractable seat risers, aisle stairs, cross-aisle and handrails */
+    /* retractable seat risers, aisle stairs, cross-aisle, balustrades and grab hoops */
     {
       const r = aweRiserBoxes(placements);
       scene.add(createBoxInstances(r.treads, new THREE.MeshStandardMaterial({ color: 0x2e3136, roughness: 0.9 })));
@@ -411,10 +467,16 @@ export const awe = {
       scene.add(createBoxInstances(r.stairs, new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.85 })));
       scene.add(createBoxInstances(r.nosings, new THREE.MeshBasicMaterial({ color: 0xffb530 })));
       scene.add(createBoxInstances(r.panels, new THREE.MeshStandardMaterial({ color: 0x0f1012, roughness: 0.7 })));
-      scene.add(createBoxInstances(r.rails, new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.35, metalness: 0.3 })));
-      scene.add(createBoxInstances(r.glass, new THREE.MeshStandardMaterial({
-        color: 0x9fb4c4, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false,
-      })));
+      scene.add(createBoxInstances(r.rails, new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.45, metalness: 0.35 })));
+      const hoops = new THREE.InstancedMesh(
+        new THREE.TorusGeometry(0.11, 0.016, 6, 18),
+        new THREE.MeshStandardMaterial({ color: 0x777c84, roughness: 0.4, metalness: 0.6 }),
+        r.hoops.length,
+      );
+      const m = new THREE.Matrix4(), e = new THREE.Euler();
+      r.hoops.forEach((hoop, i) => hoops.setMatrixAt(i, m.makeRotationFromEuler(e.set(0, hoop.yaw, 0)).setPosition(hoop.x, hoop.y, hoop.z)));
+      hoops.instanceMatrix.needsUpdate = true;
+      scene.add(hoops);
     }
 
     /* white crowd barriers round the pit: a top rail over an open frame */
@@ -464,7 +526,7 @@ export const awe = {
       }
     }
 
-    /* seats: charcoal stand seats and black floor chairs */
+    /* seats: purple stand seats and black floor chairs */
     const { seats, baseColors, seatIndex } = createSeatInstances(placements, {
       boxes: [
         { size: [0.45, 0.10, 0.32], pos: [0, 0.21, 0.03] },

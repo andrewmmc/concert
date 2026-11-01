@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 import {
   addFrameHook,
+  balustradeBoxes,
   ceilingFade,
   createBoxInstances,
   createLightBeam,
@@ -217,6 +218,25 @@ test('createBoxInstances sizes, places and turns each box', () => {
   const corner = new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix);
   closeTo(corner.x, -1);
   closeTo(corner.z, -1);
+});
+
+test('balustradeBoxes builds open picket rails along the turned run', () => {
+  const run = { x: 2, z: -1, yaw: Math.PI / 2, w: 0.9, y: 1, h: 0.6 };
+  const [top, bottom, ...pickets] = balustradeBoxes(run, { spacing: 0.1 });
+  closeTo(top.y + top.h / 2, 1.6);
+  assert.equal(top.w, 0.9);
+  assert.ok(bottom.y < top.y && bottom.y - bottom.h / 2 > 1);
+  assert.equal(pickets.length, 9);
+  for (const picket of pickets) {
+    // A yaw of 90 degrees turns the run's x axis onto world -z.
+    closeTo(picket.x, 2);
+    assert.ok(Math.abs(picket.z + 1) < 0.45);
+    closeTo(picket.y - picket.h / 2, 1);
+    assert.ok(picket.w < 0.05 && picket.d < 0.05);
+  }
+  const zs = pickets.map((p) => p.z).sort((a, b) => a - b);
+  closeTo(zs[1] - zs[0], 0.1);
+  assert.equal(balustradeBoxes({ ...run, w: 0.01 }).length, 3);
 });
 
 test('createTubeInstances runs each tube between its end points', () => {
