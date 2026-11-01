@@ -3,7 +3,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   AWE_BARRIER_HEIGHT, AWE_BARRIERS, AWE_CATWALK, AWE_CROSS_AISLE, AWE_FLOOR_BLOCKS, AWE_FLOOR_ROWS, AWE_HALL,
-  AWE_SEAT_COLORS, AWE_STAGE, AWE_STAND_BLOCKS, AWE_STAND_ROWS, AWE_SUBSTAGE,
+  AWE_FRONT_RAIL_HEIGHT, AWE_SEAT_COLORS, AWE_STAGE, AWE_STAND_BLOCKS, AWE_STAND_ROWS, AWE_SUBSTAGE,
+  AWE_VOM_RAIL_HEIGHT, AWE_VOM_TOP_ROW,
   awe, aweBlockSigns, aweBlockTotal, awePlacements, aweRiserBoxes, aweRowLabels, aweSeatExists, aweSeatNumbers,
   aweSeatTotal, aweShowRig, aweStandRows,
 } from '../src/venues/awe.js';
@@ -352,6 +353,63 @@ test('builds risers with two amber-nosed steps per aisle row, the cross-aisle an
   assert.ok(r.treads.some((box) => Math.abs(box.x - z.x) < 1e-6 && Math.abs(box.z - box.d / 2 - AWE_HALL.south) < 1e-6));
   // Stand-front panels stay below the front row's seated eye line.
   for (const panel of r.panels) assert.ok(panel.y + panel.h / 2 < 0.55 + 1.28);
+});
+
+test('guards the stand fronts and vomitories with open picket balustrades, not glass', () => {
+  const r = aweRiserBoxes(placements);
+  const top = (box) => box.y + box.h / 2;
+  assert.equal('glass' in r, false);
+  // Rails, pickets and posts only: nothing solid enough to be a glazed or panelled infill.
+  for (const box of r.rails) assert.ok(Math.min(box.w, box.d) <= 0.05 && (box.h <= 0.05 || Math.max(box.w, box.d) <= 0.05));
+  assert.equal(AWE_STAND_ROWS[AWE_VOM_TOP_ROW], 'T');
+  assert.ok(Math.abs(AWE_FRONT_RAIL_HEIGHT * 1.35 - 0.8) < 1e-9 && Math.abs(AWE_VOM_RAIL_HEIGHT * 1.35 - 1.1) < 1e-9);
+
+  // Block 3 faces +z: an 0.8 m front rail runs along row A, across the aisle foot too.
+  const a = at(3, 'A', 10);
+  const aisle = aweStandRows(placements).find((row) => row.sec === 3 && row.row === 'A').segments.find((s) => s.kind === 'aisle');
+  for (const x of [a.x, aisle.x]) {
+    assert.ok(r.rails.some((b) => Math.abs(b.x - x) < 0.05 && Math.abs(b.z - (a.z + 0.19)) < 0.02
+      && Math.abs(top(b) - (a.y + AWE_FRONT_RAIL_HEIGHT)) < 1e-9), `front rail at x ${x}`);
+  }
+
+  // Its vomitory between seats 9 and 16 of rows N-S gets 1.1 m side rails and a front rail along row T.
+  for (const row of ['N', 'P', 'Q', 'R', 'S']) {
+    const left = at(3, row, 9), right = at(3, row, 16);
+    for (const seat of [left, right]) {
+      const inward = Math.sign((left.x + right.x) / 2 - seat.x);
+      assert.ok(r.rails.some((b) => Math.abs(b.x - (seat.x + inward * 0.215)) < 0.01 && Math.abs(b.z - seat.z) < 0.4
+        && Math.abs(top(b) - (seat.y + AWE_VOM_RAIL_HEIGHT)) < 1e-9), `vomitory side rail by ${row}-${seat.seat}`);
+    }
+  }
+  for (const seat of range(10, 15).map((n) => at(3, 'T', n))) {
+    assert.ok(r.rails.some((b) => Math.abs(b.x - seat.x) < 0.01 && Math.abs(b.z - (seat.z + 0.19)) < 0.02
+      && Math.abs(top(b) - (seat.y + AWE_VOM_RAIL_HEIGHT)) < 1e-9), `vomitory front rail at T-${seat.seat}`);
+  }
+  // No balustrade along the cross-aisle in front of row N.
+  const n = at(3, 'N', 3);
+  const blockX = byBlock(3).map((p) => p.x);
+  assert.equal(r.rails.some((b) => b.x > Math.min(...blockX) && b.x < Math.max(...blockX)
+    && b.z > n.z + 0.3 && b.z < n.z + 0.22 + AWE_CROSS_AISLE - 0.1), false);
+
+  // Every sold block has at least one vomitory guard round rows N-T.
+  for (const id of range(2, 16)) {
+    const upper = byBlock(id).filter((p) => AWE_STAND_ROWS.indexOf(p.row) >= 12 && AWE_STAND_ROWS.indexOf(p.row) <= AWE_VOM_TOP_ROW);
+    assert.ok(r.rails.some((b) => upper.some((p) => Math.hypot(b.x - p.x, b.z - p.z) < 0.6
+      && Math.abs(top(b) - (p.y + AWE_VOM_RAIL_HEIGHT)) < 1e-9)), `Block ${id} vomitory guard`);
+  }
+});
+
+test('hangs a grey hoop grab handle on both aisle seats of each stepped row', () => {
+  const { hoops } = aweRiserBoxes(placements);
+  const aisles = aweStandRows(placements).flatMap((row) => row.segments
+    .filter((s) => s.kind === 'aisle' && s.w >= 0.8 && !(row.rowIndex >= 12 && row.rowIndex < AWE_VOM_TOP_ROW && s.w > 1.35))
+    .map((s) => ({ ...s, y: row.y })));
+  assert.equal(hoops.length, aisles.length * 2);
+  for (const aisle of aisles) {
+    const pair = hoops.filter((h) => Math.hypot(h.x - aisle.x, h.z - aisle.z) < aisle.w / 2 + 0.1 && Math.abs(h.y - aisle.y - 0.5) < 1e-9);
+    assert.ok(pair.length >= 2);
+  }
+  for (const hoop of hoops) assert.ok([hoop.x, hoop.y, hoop.z, hoop.yaw].every(Number.isFinite));
 });
 
 test('keeps the white pit barriers clear of every seat and the performance area', () => {
