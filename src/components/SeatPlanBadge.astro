@@ -15,7 +15,6 @@ const t = (key: string) => translate(ENGLISH, key);
 {keys && (
   <details class:list={['plan-status', className]} data-plan-status={plan.status}>
     <summary>
-      <span class="plan-status-mark" aria-hidden="true">≈</span>
       <span data-i18n={keys.label}>{t(keys.label)}</span>
       <span class="plan-status-info" aria-hidden="true">i</span>
     </summary>
