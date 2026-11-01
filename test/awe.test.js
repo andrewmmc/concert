@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
-  AWE_CATWALK, AWE_FLOOR_BLOCKS, AWE_FLOOR_ROWS,
-  AWE_STAGE, AWE_STAND_BLOCKS, AWE_STAND_ROWS, AWE_SUBSTAGE,
-  awe, aweBlockTotal, awePlacements, aweRowLabels, aweSeatExists, aweSeatNumbers, aweSeatTotal,
+  AWE_BARRIER_HEIGHT, AWE_BARRIERS, AWE_CATWALK, AWE_CROSS_AISLE, AWE_FLOOR_BLOCKS, AWE_FLOOR_ROWS, AWE_HALL,
+  AWE_SEAT_COLORS, AWE_STAGE, AWE_STAND_BLOCKS, AWE_STAND_ROWS, AWE_SUBSTAGE,
+  awe, aweBlockSigns, aweBlockTotal, awePlacements, aweRiserBoxes, aweRowLabels, aweSeatExists, aweSeatNumbers,
+  aweSeatTotal, aweShowRig, aweStandRows,
 } from '../src/venues/awe.js';
 import {
   AWE_PDF_ROWS, AWE_PDF_STAND_TOTAL, AWE_PDF_FLOOR_TOTAL,
@@ -25,6 +26,16 @@ const at = (id, row, seat) => placements.find((p) => p.sec === id && p.row === r
 const range = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => first + i);
 const mean = (seats, key) => seats.reduce((sum, seat) => sum + seat[key], 0) / seats.length;
 const inside = (p, rect) => Math.abs(p.x - rect.x) < rect.depth / 2 && Math.abs(p.z - rect.z) < rect.width / 2;
+// 2D canvas stand-in: every drawing call is a no-op and gradients accept stops.
+const canvasContext = () => new Proxy({}, {
+  get: (target, key) => (key in target ? target[key]
+    : String(key).startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
+});
+const segmentDistance = (px, pz, [x0, z0, x1, z1]) => {
+  const dx = x1 - x0, dz = z1 - z0;
+  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
+};
 
 test('Rev4 remains registered at the canonical end-stage route in both languages', () => {
   assert.equal(getVenue('awe'), awe);
@@ -35,7 +46,7 @@ test('Rev4 remains registered at the canonical end-stage route in both languages
   const localized = getVenueText(TRADITIONAL_CHINESE, awe, resolveLayout(awe, 'end-stage'));
   assert.match(localized.subtitle, /AWA-ES-22297-23 Rev4/);
   assert.match(localized.dims, /9,932.*A–H.*估算/);
-  assert.deepEqual(localized.sides, ['座位區']);
+  assert.deepEqual(localized.sides, ['看台座椅', '場地座椅']);
 });
 
 test('stand capacity matches the PDF plus the requested Block 9 infill', () => {
@@ -176,7 +187,10 @@ test('omits wheelchair/helper positions and their legend from Hall 1', () => {
   assert.deepEqual(aweSeatNumbers('WC', 'L1'), []);
   assert.equal(aweBlockTotal('WC'), 0);
   assert.equal(aweSeatExists('WC', 'L1', 2), false);
-  assert.deepEqual(awe.sides, [{ name: 'Seating', color: '#ff999a' }]);
+  assert.deepEqual(awe.sides, [
+    { name: 'Stand seats', color: AWE_SEAT_COLORS.stand },
+    { name: 'Floor chairs', color: AWE_SEAT_COLORS.floor },
+  ]);
 });
 
 test('keeps numbering, tier rise, and inward facing aligned with the plan', () => {
@@ -227,7 +241,7 @@ test('the plan-aligned default camera frames all positions and the stage', () =>
 test('builds searchable infill seats, finite labels, and one pickable stage mesh without WebGL', (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {
-    configurable: true, value: { createElement: () => ({ getContext: () => ({ fillText() {} }) }) },
+    configurable: true, value: { createElement: () => ({ getContext: () => canvasContext() }) },
   });
   t.after(() => {
     if (original) Object.defineProperty(globalThis, 'document', original);
@@ -240,6 +254,9 @@ test('builds searchable infill seats, finite labels, and one pickable stage mesh
   assert.equal(model.labelGroup.children.length, 18);
   assert.equal(model.wpMeshes.length, 0);
   assert.ok(model.stage.isMesh);
+  assert.ok(model.showGroup.isGroup);
+  assert.ok(model.showGroup.children.length > 0);
+  assert.ok(model.roofGroup.children.length >= 3);
   assert.ok(model.seatIndex.has('9-A-2'));
   assert.ok(model.seatIndex.has('9-H-35'));
   assert.equal(model.seatIndex.has('WC-L1-2'), false);
@@ -255,5 +272,104 @@ test('builds searchable infill seats, finite labels, and one pickable stage mesh
   for (const rect of [AWE_STAGE, AWE_SUBSTAGE, AWE_CATWALK]) {
     const ray = new THREE.Raycaster(new THREE.Vector3(rect.x, 20, rect.z), new THREE.Vector3(0, -1, 0));
     assert.ok(ray.intersectObject(model.stage, false).length > 0);
+  }
+});
+
+test('seats the stands in charcoal tip-up seats and the floor in black chairs', () => {
+  assert.notEqual(AWE_SEAT_COLORS.stand, AWE_SEAT_COLORS.floor);
+  for (const p of placements) {
+    assert.equal(p.color, typeof p.sec === 'number' ? AWE_SEAT_COLORS.stand : AWE_SEAT_COLORS.floor);
+  }
+  assert.equal(awe.showEffects, true);
+});
+
+test('encloses every seat and the stage inside the hall walls, under the girder grid', () => {
+  for (const p of placements) {
+    assert.ok(p.x > AWE_HALL.west && p.x < AWE_HALL.east, `${p.sec}-${p.row}-${p.seat} x`);
+    assert.ok(p.z > AWE_HALL.south && p.z < AWE_HALL.north, `${p.sec}-${p.row}-${p.seat} z`);
+    assert.ok(p.y + 1.3 < AWE_HALL.girderY);
+  }
+  assert.ok(AWE_STAGE.x + AWE_STAGE.depth / 2 < AWE_HALL.east);
+  assert.ok(Math.abs(AWE_STAGE.z) + AWE_STAGE.width / 2 < AWE_HALL.north);
+  assert.ok(AWE_HALL.deckY > AWE_HALL.girderY);
+  // A 19 m ceiling at the drawing's 0.5 m seat pitch.
+  const metresPerUnit = 0.5 / Math.abs(at(3, 'A', 11).x - at(3, 'A', 12).x);
+  assert.ok(Math.abs(AWE_HALL.deckY * metresPerUnit - 19) < 1);
+});
+
+test('hangs a lit block number on the wall behind each sold stand block', () => {
+  const signs = aweBlockSigns(placements);
+  assert.deepEqual(signs.map(({ id }) => id), range(2, 16));
+  for (const sign of signs) {
+    const wall = sign.id <= 7 ? Math.abs(sign.z - AWE_HALL.south)
+      : sign.id <= 10 ? Math.abs(sign.x - AWE_HALL.west) : Math.abs(sign.z - AWE_HALL.north);
+    assert.ok(wall < 0.1, `Block ${sign.id} sign sits on its wall`);
+    assert.ok(sign.y > 8 && sign.y < AWE_HALL.girderY);
+    // The sign faces into the hall (planes face +Z before rotation).
+    const nx = Math.sin(sign.rotY), nz = Math.cos(sign.rotY);
+    assert.ok(nx * -sign.x + nz * -sign.z > 0, `Block ${sign.id} sign faces inward`);
+  }
+});
+
+test('splits every stand row into seats with aisle stairs across the printed aisles', () => {
+  const rows = aweStandRows(placements);
+  const stand = placements.filter((p) => typeof p.sec === 'number');
+  assert.equal(rows.reduce((n, row) => n + row.segments.filter((s) => s.kind === 'seat').length, 0), stand.length);
+  for (const row of rows) {
+    for (const p of stand.filter((s) => s.sec === row.sec && s.row === row.row)) assert.equal(p.y, row.y);
+  }
+  const block3A = rows.find((row) => row.sec === 3 && row.row === 'A');
+  const aisles = block3A.segments.filter((s) => s.kind === 'aisle');
+  assert.equal(aisles.length, 1);
+  assert.ok(Math.abs(aisles[0].w - (1.46 - 0.37)) < 0.03);
+  for (const segment of rows.flatMap((row) => row.segments)) assert.ok(segment.w > 0);
+});
+
+test('builds risers with two amber-nosed steps per aisle row, the cross-aisle and the back infill', () => {
+  const r = aweRiserBoxes(placements);
+  const aisleCount = aweStandRows(placements).reduce((n, row) => n + row.segments.filter((s) => s.kind === 'aisle').length, 0);
+  assert.equal(r.stairs.length, aisleCount * 2);
+  assert.equal(r.nosings.length, aisleCount * 2);
+  for (const box of [...r.treads, ...r.stairs, ...r.walkways]) {
+    assert.ok([box.x, box.y, box.z, box.w, box.h, box.d].every(Number.isFinite));
+    assert.ok(box.h > 0 && box.d > 0);
+    assert.ok(box.x > AWE_HALL.west - 0.3 && box.x < AWE_HALL.east && box.z > AWE_HALL.south - 0.3 && box.z < AWE_HALL.north + 0.3);
+  }
+  // The cross-aisle in front of row N meets the back of row M at row M's height.
+  const n = at(3, 'N', 21), m = at(3, 'M', 21);
+  assert.ok(Math.abs((n.z + 0.22 + AWE_CROSS_AISLE) - (m.z - (11.33 * 0.053 - 0.22))) < 0.02);
+  const walk = r.walkways.find((box) => Math.abs(box.x - n.x) < 1e-6 && box.z > n.z && box.z < m.z);
+  assert.ok(walk);
+  assert.ok(Math.abs(walk.h - m.y) < 1e-9);
+  // Infill behind Block 3's back row runs to the south wall.
+  const z = at(3, 'Z', 21);
+  assert.ok(r.treads.some((box) => Math.abs(box.x - z.x) < 1e-6 && Math.abs(box.z - box.d / 2 - AWE_HALL.south) < 1e-6));
+  // Stand-front panels stay below the front row's seated eye line.
+  for (const panel of r.panels) assert.ok(panel.y + panel.h / 2 < 0.55 + 1.28);
+});
+
+test('keeps the white pit barriers clear of every seat and the performance area', () => {
+  assert.ok(AWE_BARRIER_HEIGHT < 1.28);
+  for (const barrier of AWE_BARRIERS) {
+    for (const p of placements) assert.ok(segmentDistance(p.x, p.z, barrier) > 0.3, `${p.sec}-${p.row}-${p.seat}`);
+    for (const rect of [AWE_STAGE, AWE_SUBSTAGE, AWE_CATWALK]) {
+      for (const f of [0, 0.5, 1]) {
+        const point = { x: barrier[0] + (barrier[2] - barrier[0]) * f, z: barrier[1] + (barrier[3] - barrier[1]) * f };
+        assert.equal(inside(point, rect), false);
+      }
+    }
+  }
+});
+
+test('hangs the show rig over the stage and substage, aimed out at the audience', () => {
+  const { trusses, fixtures } = aweShowRig();
+  assert.equal(trusses.length, 7);
+  assert.ok(fixtures.length >= 40);
+  const stageFront = AWE_STAGE.x - AWE_STAGE.depth / 2;
+  for (const f of fixtures) {
+    assert.ok(f.y > 9 && f.y < AWE_HALL.girderY, `fixture height ${f.y}`);
+    assert.ok(Math.abs(Math.hypot(f.dirX, f.dirZ) - 1) < 1e-9);
+    if (f.x > stageFront) assert.ok(f.dirX < 0, 'stage fixtures face down the hall');
+    else assert.ok((f.x - AWE_SUBSTAGE.x) * f.dirX + f.z * f.dirZ > 0, 'substage fixtures face outward');
   }
 });
