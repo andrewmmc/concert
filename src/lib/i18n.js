@@ -121,7 +121,7 @@ const zhVenueText = {
     subtitle: '正面舞台演唱會座位配置',
     dims: '102–113、207–208 區及場地 A–J 區 · 互動模型座位',
     roofLabel: '場館上蓋結構',
-    sides: ['下層看台', '西面看台', '視線受阻區', '場地座位', '輪椅席位'],
+    sides: ['翡翠綠座椅', '炭灰座椅', '銀灰座椅', '場地座椅', '輪椅席位'],
   },
   kts: {
     name: '啟德主場館',
@@ -179,6 +179,7 @@ const zhKnownText = {
   'Upper Level': '上層看台',
   'Wheelchair / companion position': '輪椅／陪同者席位',
   'Wheelchair position': '輪椅席位',
+  'Restricted view': '視線受阻區',
   'Hall 8 floor': '8 號展館地面座位',
   'Hall 10 riser': '10 號展館梯級座位',
   'Seating': '座位區',

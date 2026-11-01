@@ -12,8 +12,8 @@
 //     its aisle and seats 81-89 in the block after it
 import * as THREE from 'three';
 import {
-  addFrameHook, addGround, addOutline, ceilingFade, createBoxInstances, createLightBeam, createSeatInstances,
-  makeRingR, pickLightsticks, ringStripGeo,
+  addGround, addOutline, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
+  createSeatInstances, createTrusses, driveShow, hangTruss, makeRingR, ringStripGeo,
 } from '../scene.js';
 
 const DEG = Math.PI / 180;
@@ -543,21 +543,8 @@ export const SPONSOR_BOARDS = [
 // fixtures along them.  Each fixture aims away from the stage (dirX/dirZ)
 // towards the audience it washes.
 export function hkcShowRig(layout = 'center-stage') {
-  const trusses = [];
-  const fixtures = [];
-  const addTruss = (x0, z0, x1, z1, y, spacing, aim, closed = false) => {
-    trusses.push({ x0, z0, x1, z1, y });
-    const length = Math.hypot(x1 - x0, z1 - z0);
-    const count = Math.max(2, Math.round(length / spacing) + 1);
-    // A side of a closed loop leaves its end fixture to the next side.
-    for (let i = 0; i < count - (closed ? 1 : 0); i++) {
-      const f = i / (count - 1);
-      const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
-      const [dx, dz] = aim(x, z);
-      const n = Math.hypot(dx, dz) || 1;
-      fixtures.push({ x, y, z, dirX: dx / n, dirZ: dz / n, phase: fixtures.length * 0.9 });
-    }
-  };
+  const rig = { trusses: [], fixtures: [] };
+  const addTruss = (...args) => hangTruss(rig, ...args);
   if (layout === 'end-stage') {
     const { w, d, z } = END_STAGE_STAGE;
     const hx = w / 2 + 1, y = 12;
@@ -572,7 +559,7 @@ export function hkcShowRig(layout = 'center-stage') {
     addTruss(hx, hz, -hx, hz, y, 3, outward, true);
     addTruss(-hx, hz, -hx, -hz, y, 3, outward, true);
   }
-  return { trusses, fixtures };
+  return rig;
 }
 
 export const hkc = {
@@ -1056,43 +1043,10 @@ export const hkc = {
     {
       const BEAM_COLORS = [0xff3bd4, 0x2fd8ff, 0xffb347, 0x8a5cff, 0xfff4e0];
       const rig = hkcShowRig(layoutId);
-      const trussMat = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, roughness: 0.45, metalness: 0.7 });
-      const trussBoxes = rig.trusses.map(({ x0, z0, x1, z1, y }) => ({
-        x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, yaw: Math.atan2(x1 - x0, z1 - z0),
-        w: 0.5, h: 0.5, d: Math.hypot(x1 - x0, z1 - z0) + 0.5,
-      }));
-      showGroup.add(createBoxInstances(trussBoxes, trussMat));
-      const chains = [];
-      for (const { x0, z0, x1, z1, y } of rig.trusses) {
-        for (const [cx, cz] of [[x0, z0], [x1, z1]]) chains.push(new THREE.Vector3(cx, y, cz), new THREE.Vector3(cx, INTERIOR.ceilingY, cz));
-      }
-      showGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(chains),
-        new THREE.LineBasicMaterial({ color: 0x6b717b })));
-
-      const headGeo = new THREE.BoxGeometry(0.45, 0.5, 0.45);
-      const headMat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.6 });
-      const beams = rig.fixtures.map((f, i) => {
-        const head = new THREE.Mesh(headGeo, headMat);
-        head.position.set(f.x, f.y - 0.5, f.z);
-        const beam = createLightBeam(BEAM_COLORS[i % BEAM_COLORS.length], 22, 2.1);
-        beam.position.set(f.x, f.y - 0.75, f.z);
-        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: beam.material.color }));
-        lens.position.copy(beam.position);
-        showGroup.add(head, beam, lens);
-        return { f, i, beam, lens };
-      });
-      showTick.push((t) => {
-        const cue = Math.floor(t / 4);
-        for (const { f, i, beam, lens } of beams) {
-          const tilt = 0.55 + 0.3 * Math.sin(t * 0.8 + f.phase);
-          const pan = 0.35 * Math.sin(t * 0.55 + f.phase * 1.7);
-          const ax = f.dirX * Math.cos(pan) - f.dirZ * Math.sin(pan);
-          const az = f.dirX * Math.sin(pan) + f.dirZ * Math.cos(pan);
-          beam.rotation.set(-az * tilt, 0, ax * tilt);
-          beam.material.color.setHex(BEAM_COLORS[(i + cue) % BEAM_COLORS.length]);
-          lens.material.color.copy(beam.material.color);
-        }
-      });
+      showGroup.add(createTrusses(rig.trusses, INTERIOR.ceilingY));
+      const heads = createMovingHeads(rig.fixtures, { colors: BEAM_COLORS });
+      showGroup.add(heads.group);
+      showTick.push(heads.tick);
 
       /* LED screens: a four-sided cube over the centre stage, or a backdrop
          wall and two side screens for the end stage */
@@ -1109,11 +1063,8 @@ export const hkc = {
       const screenMat = new THREE.MeshBasicMaterial({ map: showTex });
       const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
       const addScreen = (w, h, px, py, pz, rotY) => {
-        const screen = new THREE.Group();
+        const screen = createScreen(w, h, screenMat, panelMat);
         screen.position.set(px, py, pz); screen.rotation.y = rotY;
-        const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.3), panelMat);
-        back.position.z = -0.16;
-        screen.add(back, new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat));
         showGroup.add(screen);
       };
       if (endStage) {
@@ -1130,39 +1081,12 @@ export const hkc = {
       showTick.push((t) => screenMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
 
       /* light-sticks and phone torches across the audience */
-      const picked = pickLightsticks(placements, 0.32, 1983);
-      const stickPos = new Float32Array(picked.length * 3);
-      const stickCol = new Float32Array(picked.length * 3);
-      const stickColor = new THREE.Color();
-      picked.forEach((index, k) => {
-        const p = placements[index];
-        stickPos.set([p.x, p.y + 1.05, p.z], k * 3);
-        stickColor.setHex(k % 5 === 0 ? 0xfff6e6 : BEAM_COLORS[k % 3]);
-        stickCol.set([stickColor.r, stickColor.g, stickColor.b], k * 3);
-      });
-      const stickGeo = new THREE.BufferGeometry();
-      stickGeo.setAttribute('position', new THREE.Float32BufferAttribute(stickPos, 3));
-      stickGeo.setAttribute('color', new THREE.Float32BufferAttribute(stickCol, 3));
-      const glow = document.createElement('canvas'); glow.width = glow.height = 64;
-      const gx = glow.getContext('2d');
-      const halo = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
-      halo.addColorStop(0, 'rgba(255,255,255,1)'); halo.addColorStop(0.25, 'rgba(255,255,255,0.85)');
-      halo.addColorStop(1, 'rgba(255,255,255,0)');
-      gx.fillStyle = halo; gx.fillRect(0, 0, 64, 64);
-      const stickMat = new THREE.PointsMaterial({
-        size: 0.22, map: new THREE.CanvasTexture(glow), vertexColors: true, transparent: true, opacity: 0.9,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      });
-      showGroup.add(new THREE.Points(stickGeo, stickMat));
-      showTick.push((t) => { stickMat.opacity = 0.7 + 0.25 * Math.sin(t * 3.3); });
+      const sticks = createLightsticks(placements, { fraction: 0.32, seed: 1983, colors: BEAM_COLORS.slice(0, 3) });
+      showGroup.add(sticks.points);
+      showTick.push(sticks.tick);
     }
     scene.add(showGroup);
-    addFrameHook(scene, () => {
-      houseLight.intensity = showGroup.visible ? 0.3 : 0.75;
-      if (!showGroup.visible) return;
-      const t = performance.now() / 1000;
-      for (const tick of showTick) tick(t);
-    });
+    driveShow(scene, showGroup, showTick, (on) => { houseLight.intensity = on ? 0.3 : 0.75; });
 
     /* side labels */
     const labelGroup = new THREE.Group();

@@ -8,7 +8,18 @@ import {
   ceilingFade,
   createBoxInstances,
   createLightBeam,
+  createMovingHeads,
+  createScreen,
+  createTrusses,
+  driveShow,
+  fillProfileGaps,
+  hangTruss,
+  hashUnit,
+  mosaicColor,
   pickLightsticks,
+  profileStripGeo,
+  radialBins,
+  terraceRings,
   createSeatInstances,
   fitCameraPosition,
   getSeatSurroundingsView,
@@ -237,4 +248,119 @@ test('addFrameHook runs its callback with the rendering camera', () => {
   assert.equal(hook.material.colorWrite, false);
   hook.onBeforeRender(null, scene, camera);
   assert.deepEqual(seen, [camera]);
+});
+
+test('hashUnit is a stable value in [0, 1)', () => {
+  assert.equal(hashUnit('216-A-381'), hashUnit('216-A-381'));
+  assert.notEqual(hashUnit('216-A-381'), hashUnit('216-A-382'));
+  for (let i = 0; i < 1000; i++) {
+    const value = hashUnit(`seat-${i}`);
+    assert.ok(value >= 0 && value < 1);
+  }
+});
+
+test('mosaicColor repeats per seat and follows the palette weights', () => {
+  const palette = [{ color: '#aa0000', weight: 0.6 }, { color: '#0000aa', weight: 0.3 }, { color: '#00aa00', weight: 0.1 }];
+  assert.equal(mosaicColor(palette, '1-A-1'), mosaicColor(palette, '1-A-1'));
+  const counts = new Map();
+  for (let i = 0; i < 20000; i++) {
+    const color = mosaicColor(palette, `${i % 40}-${Math.floor(i / 40)}`);
+    counts.set(color, (counts.get(color) || 0) + 1);
+  }
+  for (const { color, weight } of palette) {
+    assert.ok(Math.abs(counts.get(color) / 20000 - weight) < 0.02, `${color} share`);
+  }
+});
+
+test('hangTruss spaces aimed fixtures along the truss and leaves closed-loop ends to the next side', () => {
+  const rig = { trusses: [], fixtures: [] };
+  hangTruss(rig, 0, 0, 10, 0, 12, 2.5, () => [0, 3]);
+  assert.deepEqual(rig.trusses, [{ x0: 0, z0: 0, x1: 10, z1: 0, y: 12 }]);
+  assert.deepEqual(rig.fixtures.map((f) => f.x), [0, 2.5, 5, 7.5, 10]);
+  for (const f of rig.fixtures) {
+    assert.equal(f.y, 12);
+    assert.equal(f.z, 0);
+    closeTo(f.dirZ, 1);
+  }
+  hangTruss(rig, 10, 0, 10, 10, 12, 5, () => [1, 0], true);
+  assert.equal(rig.fixtures.length, 5 + 2);
+  assert.deepEqual(rig.fixtures.slice(5).map((f) => f.z), [0, 5]);
+});
+
+test('show helpers build trusses, sweeping heads and LED screens', () => {
+  const fixtures = [{ x: 0, y: 10, z: 0, dirX: 1, dirZ: 0, phase: 0 }, { x: 2, y: 10, z: 0, dirX: 1, dirZ: 0, phase: 0.9 }];
+  const trusses = createTrusses([{ x0: 0, z0: 0, x1: 2, z1: 0, y: 10 }], 20);
+  assert.equal(trusses.children.length, 2);
+  const heads = createMovingHeads(fixtures, { colors: [0xff0000, 0x00ff00] });
+  assert.equal(heads.group.children.length, 6);
+  const beam = heads.group.children[1];
+  heads.tick(0);
+  assert.equal(beam.material.color.getHex(), 0xff0000);
+  heads.tick(4);
+  assert.equal(beam.material.color.getHex(), 0x00ff00);
+  assert.ok(beam.rotation.z > 0, 'a beam aimed along +X tilts towards +X');
+  const screen = createScreen(4, 2, new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial());
+  assert.equal(screen.children.length, 2);
+  assert.ok(screen.children[0].position.z < 0, 'the backing sits behind the face');
+});
+
+test('driveShow ticks only while the show is visible and reports it to the house lights', () => {
+  const scene = new THREE.Group();
+  const showGroup = new THREE.Group();
+  const ticks = [];
+  const house = [];
+  const hook = driveShow(scene, showGroup, [(t) => ticks.push(t)], (on) => house.push(on));
+  hook.onBeforeRender(null, scene, new THREE.PerspectiveCamera());
+  showGroup.visible = false;
+  hook.onBeforeRender(null, scene, new THREE.PerspectiveCamera());
+  assert.equal(ticks.length, 1);
+  assert.deepEqual(house, [true, false]);
+});
+
+test('radialBins summarises point radii per angular sector', () => {
+  const points = [
+    { x: 10, z: 0.1 }, { x: 12, z: 0.1 },
+    { x: -0.1, z: 5 },
+  ];
+  const { mean, min, max } = radialBins(points, 4);
+  closeTo(mean[0], (Math.hypot(10, 0.1) + Math.hypot(12, 0.1)) / 2);
+  closeTo(min[0], Math.hypot(10, 0.1));
+  closeTo(max[0], Math.hypot(12, 0.1));
+  closeTo(mean[1], Math.hypot(-0.1, 5));
+  assert.ok(Number.isNaN(mean[2]) && Number.isNaN(mean[3]));
+});
+
+test('fillProfileGaps bridges short gaps and leaves long ones open', () => {
+  assert.deepEqual(fillProfileGaps([1, NaN, 3, 4, 5, 6], 2), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(fillProfileGaps([6, NaN, NaN, 3, 3, 3], 2), [6, 5, 4, 3, 3, 3]);
+  const open = fillProfileGaps([1, NaN, NaN, NaN, 5, 5], 2);
+  assert.ok(open.slice(1, 4).every(Number.isNaN));
+  // Gaps wrap round the ring.
+  assert.deepEqual(fillProfileGaps([NaN, 2, 2, 2, 2, 4], 1), [3, 2, 2, 2, 2, 4]);
+});
+
+test('terraceRings steps treads midway between rows and drops to the base', () => {
+  const rows = [{ y: 1, r: [10, 10] }, { y: 1.5, r: [11, 11] }, { y: 2, r: [12, NaN] }];
+  const rings = terraceRings(rows, 0);
+  assert.equal(rings.length, rows.length * 2 + 2);
+  assert.deepEqual(rings.map((ring) => ring.y), [0, 1, 1, 1.5, 1.5, 2, 2, 0]);
+  assert.deepEqual(rings[0].r, [9.5, 9.5]);
+  assert.deepEqual(rings[2].r, [10.5, 10.5]);
+  assert.deepEqual(rings[3].r, [10.5, 10.5]);
+  // Sector 1 has no third row: its last tread extends half a row back.
+  assert.equal(rings[4].r[1], 11.5);
+  assert.ok(Number.isNaN(rings[5].r[1]));
+  assert.equal(rings[7].r[0], 12.5);
+});
+
+test('profileStripGeo lofts per-sector rings and skips sectors without a radius', () => {
+  const full = profileStripGeo([{ r: [10, 10, 10, 10], y: 0 }, { r: [10, 10, 10, 10], y: 2 }]);
+  assert.equal(full.getAttribute('position').count, 10);
+  assert.equal(full.index.count, 4 * 6);
+  const positions = full.getAttribute('position');
+  closeTo(positions.getX(1), 0);
+  closeTo(positions.getZ(1), 10);
+  closeTo(positions.getY(5), 2);
+  const holed = profileStripGeo([{ r: [10, NaN, 10, 10], y: 0 }, { r: [10, 10, 10, 10], y: 2 }]);
+  assert.equal(holed.index.count, 2 * 6);
 });
