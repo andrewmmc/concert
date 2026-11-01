@@ -25,6 +25,7 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
       <canvas id="scene" aria-label={t('canvasLabel')} data-i18n-aria-label="canvasLabel"></canvas>
       <div class="canvas-hint" data-i18n="controlsHint">{t('controlsHint')}</div>
       <div class="canvas-hint touch-hint" data-i18n="touchHint">{t('touchHint')}</div>
+      <div class="viewer-toast" data-toast role="status" aria-live="polite" hidden></div>
     </div>
 
     <aside class="viewer-panel" id="viewer-controls">
@@ -106,6 +107,7 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
         <div class="seat-actions" data-seat-actions hidden>
           <button class="view-seat stage" type="button" data-action="stage-view" data-i18n="viewFromSeat">{t('viewFromSeat')}</button>
           <button class="view-seat surroundings" type="button" data-action="surroundings-view" data-i18n="seatSurroundings">{t('seatSurroundings')}</button>
+          <button class="view-seat share" type="button" data-action="share" aria-label={t('shareSeatLabel')} data-i18n-aria-label="shareSeatLabel" data-i18n="shareSeat">{t('shareSeat')}</button>
           <button class="clear" type="button" data-action="clear" aria-label={t('unselectSeat')} data-i18n-aria-label="unselectSeat">×</button>
         </div>
       </div>

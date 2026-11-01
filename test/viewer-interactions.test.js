@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as sceneHelpers from '../src/scene.js';
 import * as i18n from '../src/lib/i18n.js';
+import * as seatLink from '../src/lib/seat-link.js';
 
 // Evaluate the controller with its imports supplied by the fixture, so these
 // event-driven tests exercise the real handlers without a browser or WebGL.
@@ -48,7 +49,7 @@ function element() {
 
 // `phone` is false (desktop), true (portrait bottom sheet) or 'landscape'
 // (touch landscape drawer, which matches only the compact-layout query).
-function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '' } = {}) {
+function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '', search = '', navigator = {} } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -90,12 +91,25 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '' 
   const frames = new Map();
   let nextFrame = 0;
   const window = element();
+  const location = { origin: 'https://example.test', pathname: '/viewer/hkc/center-stage/', search, hash: '' };
+  Object.defineProperty(location, 'href', { get: () => `${location.origin}${location.pathname}${location.search}${location.hash}` });
+  const history = {
+    state: null,
+    calls: [],
+    replaceState(state, title, url) {
+      this.calls.push(url);
+      const next = new URL(url, location.href);
+      location.search = next.search;
+      location.hash = next.hash;
+    },
+  };
   runInNewContext(source + '\ninitializeViewer();', {
-    ...sceneHelpers, ...i18n,
+    ...sceneHelpers, ...i18n, ...seatLink,
     createScene: () => engine,
     initializeLocale() {}, getActiveLocale: () => i18n.ENGLISH,
     getVenue: () => venue, resolveLayout: () => ({ id: 'center-stage' }), venues: [venue],
-    document: { querySelector: query, activeElement: { blur() {} } },
+    document: { querySelector: query, activeElement: { blur() {} }, title: 'Hong Kong Coliseum' },
+    location, history, navigator, URL, setTimeout: () => 0, clearTimeout() {},
     matchMedia: (query) => ({
       matches: phone === 'landscape' ? query.includes('pointer: coarse') : phone,
     }),
@@ -106,7 +120,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '' 
     cancelAnimationFrame: (id) => frames.delete(id),
   });
   return {
-    query, model, engine, window,
+    query, model, engine, window, location, history,
     frame() {
       const pending = [...frames.values()];
       frames.clear();
@@ -275,4 +289,86 @@ test('venues without show effects ignore the switch', () => {
   const input = viewer.query('[data-setting="show-effects"]');
   input.checked = true;
   assert.doesNotThrow(() => input.emit('change'));
+});
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a seat link opens straight to that seat with it selected', () => {
+  const viewer = viewerFixture({ search: '?section=40&row=1&seat=2' });
+  assertColor(viewer.color(1), sceneHelpers.PIN);
+  assert.equal(viewer.query('[data-seat-actions]').hidden, false);
+  assert.equal(viewer.query('[data-search="seat"]').value, '2');
+  const expected = sceneHelpers.getSeatView(viewer.model.placements[1], viewer.model.stage);
+  assert.ok(viewer.engine.camera.position.distanceTo(expected.cameraPosition) < 1e-6);
+  assert.deepEqual(viewer.history.calls, [], 'an already-canonical link is left alone');
+});
+
+test('selecting and clearing a seat keeps the URL in sync with replaceState', () => {
+  const viewer = viewerFixture({ search: '?ref=chat' });
+  viewer.search(0);
+  assert.equal(viewer.location.search, '?ref=chat&section=40&row=1&seat=1');
+  viewer.hover(1);
+  viewer.query('#scene').emit('click', { clientX: 100, clientY: 100 });
+  assert.equal(viewer.location.search, '?ref=chat&section=40&row=1&seat=2');
+  viewer.query('[data-action="clear"]').emit('click');
+  assert.equal(viewer.location.search, '?ref=chat');
+  assert.equal(viewer.history.calls.length, 3);
+});
+
+for (const search of ['?section=40&row=9&seat=99', '?section=40&row=1', '?section=%3Cscript%3E&row=1&seat=1']) {
+  test(`an invalid seat link (${search}) falls back to the overview`, () => {
+    const viewer = viewerFixture({ search });
+    assert.equal(viewer.query('[data-seat-actions]').hidden, true);
+    assert.equal(viewer.query('[data-search-message]').textContent, i18n.translate(i18n.ENGLISH, 'linkedSeatNotFound'));
+    assert.equal(viewer.query('[data-toast]').hidden, false, 'the notice is visible even with the phone sheet collapsed');
+    assert.equal(viewer.location.search, '');
+  });
+}
+
+test('sharing uses the Web Share API with the canonical seat link', async () => {
+  const shared = [];
+  const viewer = viewerFixture({
+    search: '?section=40&row=1&seat=1&ref=x',
+    navigator: { share: async (data) => { shared.push(data); } },
+  });
+  const button = viewer.query('[data-action="share"]');
+  assert.notEqual(button.dataset.i18n, 'copySeatLink');
+  button.emit('click');
+  await settle();
+  assert.equal(shared[0].url, 'https://example.test/viewer/hkc/center-stage/?section=40&row=1&seat=1');
+  assert.equal(viewer.query('[data-toast]').textContent, i18n.translate(i18n.ENGLISH, 'seatLinkShared'));
+  assert.equal(viewer.query('[data-toast]').hidden, false);
+});
+
+test('cancelling the share sheet shows no toast', async () => {
+  const viewer = viewerFixture({
+    search: '?section=40&row=1&seat=1',
+    navigator: { share: async () => { throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); } },
+  });
+  viewer.query('[data-action="share"]').emit('click');
+  await settle();
+  assert.equal(viewer.query('[data-toast]').hidden, true);
+});
+
+test('without Web Share the button copies the link to the clipboard', async () => {
+  const copied = [];
+  const viewer = viewerFixture({
+    search: '?section=40&row=1&seat=2',
+    navigator: { clipboard: { writeText: async (text) => { copied.push(text); } } },
+  });
+  const button = viewer.query('[data-action="share"]');
+  assert.equal(button.dataset.i18n, 'copySeatLink');
+  assert.equal(button.textContent, 'Copy link');
+  button.emit('click');
+  await settle();
+  assert.deepEqual(copied, ['https://example.test/viewer/hkc/center-stage/?section=40&row=1&seat=2']);
+  assert.equal(viewer.query('[data-toast]').textContent, 'Seat link copied');
+});
+
+test('a blocked clipboard points people to the address bar', async () => {
+  const viewer = viewerFixture({ search: '?section=40&row=1&seat=2' });
+  viewer.query('[data-action="share"]').emit('click');
+  await settle();
+  assert.equal(viewer.query('[data-toast]').textContent, i18n.translate(i18n.ENGLISH, 'seatLinkCopyFailed'));
+  assert.equal(viewer.location.search, '?section=40&row=1&seat=2');
 });

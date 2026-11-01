@@ -12,6 +12,13 @@ import {
   describeWheelchair,
   translate,
 } from '../lib/i18n.js';
+import {
+  findLinkedSeat,
+  parseSeatParams,
+  seatFromPlacement,
+  seatLinkPath,
+  serializeSeatParams,
+} from '../lib/seat-link.js';
 import { getVenue, resolveLayout, venues } from '../venues/index.js';
 import { getActiveLocale, initializeLocale } from './locale.js';
 
@@ -74,6 +81,8 @@ export function initializeViewer() {
   const searchInputs = [...root.querySelectorAll('[data-search]')];
   const stageButton = root.querySelector('[data-action="stage-view"]');
   const surroundingsButton = root.querySelector('[data-action="surroundings-view"]');
+  const shareButton = root.querySelector('[data-action="share"]');
+  const toast = root.querySelector('[data-toast]');
   const roofInput = root.querySelector('[data-setting="roof"]');
   const labelsInput = root.querySelector('[data-setting="labels"]');
   const autoRotateInput = root.querySelector('[data-setting="auto-rotate"]');
@@ -200,7 +209,50 @@ export function initializeViewer() {
     seatActions.hidden = true;
     setViewMode(null);
     clearSeatInfo();
+    updateSeatUrl(-1);
     if (reset) resetCamera();
+  }
+
+  function updateSeatUrl(index) {
+    const seat = index >= 0 ? seatFromPlacement(placements[index]) : null;
+    const search = serializeSeatParams(location.search, seat);
+    if (search === location.search) return;
+    history.replaceState(history.state, '', `${location.pathname}${search}${location.hash}`);
+  }
+
+  let toastTimer = 0;
+  function showToast(key, duration = 2400) {
+    toast.textContent = t(key);
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, duration);
+  }
+
+  const canShare = typeof navigator.share === 'function';
+  if (!canShare) {
+    shareButton.dataset.i18n = 'copySeatLink';
+    shareButton.textContent = t('copySeatLink');
+  }
+
+  async function shareSeat() {
+    if (pinnedId < 0) return;
+    const path = seatLinkPath(venue.id, layout.id, seatFromPlacement(placements[pinnedId]));
+    const url = new URL(path, location.href).href;
+    if (canShare) {
+      try {
+        await navigator.share({ title: document.title, text: seatMain.textContent, url });
+        showToast('seatLinkShared');
+        return;
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('seatLinkCopied');
+    } catch {
+      showToast('seatLinkCopyFailed');
+    }
   }
 
   function viewFromSeat(index) {
@@ -224,6 +276,7 @@ export function initializeViewer() {
     root.classList.add('has-seat');
     seatActions.hidden = false;
     showSeatInfo(index);
+    updateSeatUrl(index);
     viewFromSeat(index);
     if (pointerType !== 'mouse') hideTooltip();
     if (isCompactLayout()) {
@@ -405,6 +458,7 @@ export function initializeViewer() {
   root.querySelector('[data-action="clear"]').addEventListener('click', () => clearPin({ reset: true }));
   stageButton.addEventListener('click', () => pinnedId >= 0 && viewFromSeat(pinnedId));
   surroundingsButton.addEventListener('click', () => pinnedId >= 0 && viewSeatSurroundings(pinnedId));
+  shareButton.addEventListener('click', shareSeat);
 
   function sheetPeek() {
     return sheetPeekHeight({
@@ -528,6 +582,18 @@ export function initializeViewer() {
   }
 
   clearSeatInfo();
+  const linkedSeat = parseSeatParams(location.search);
+  if (linkedSeat) {
+    const values = [linkedSeat.section, linkedSeat.row, linkedSeat.seat];
+    searchInputs.forEach((input, axis) => { input.value = values[axis]; });
+    const index = findLinkedSeat(seatIndex, linkedSeat);
+    if (index >= 0) selectSeat(index);
+    else {
+      searchMessage.textContent = t('linkedSeatNotFound');
+      showToast('linkedSeatNotFound', 4000);
+      updateSeatUrl(-1);
+    }
+  }
   pickingLoop();
   engine.animate();
 
