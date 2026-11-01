@@ -39,6 +39,7 @@ const SHORT_FORMS = {
   awe: { code: 'AWE', caption: 'Hall 1' },
   'awe-halls': { code: 'AWE', caption: 'Halls 6 · 8 · 10' },
   'galaxy-arena': { code: 'GA', caption: 'Galaxy Macau' },
+  'cotai-arena': { code: 'CA', caption: 'The Venetian Macao' },
 };
 
 const shortForm = (venue) => SHORT_FORMS[venue.id] || { code: venue.id.toUpperCase() };
@@ -62,8 +63,10 @@ function venueBadge({ code, caption }, colors) {
   </div>`;
 }
 
+/* The list must end above the footnote, so codes shrink once more than seven venues share it. */
 function codeList(entries) {
-  return `<ul class="codes">${entries.map(({ code, caption }, index) => `<li${index % 2 ? ' class="alt"' : ''}>
+  const size = Math.min(76, Math.floor(520 / entries.length));
+  return `<ul class="codes" style="--code-size:${size}px">${entries.map(({ code, caption }, index) => `<li${index % 2 ? ' class="alt"' : ''}>
     <b>${escapeHtml(code)}</b>${caption ? `<span>${escapeHtml(caption)}</span>` : ''}</li>`).join('')}</ul>`;
 }
 
@@ -99,7 +102,7 @@ function cardHtml({ kicker, title, titleZh, chips = [], stripe, footnote, panel,
   .codes { position: absolute; left: 56px; right: 40px; top: 54px; list-style: none; }
   .codes li { display: flex; align-items: baseline; gap: 14px; color: ${PAPER}; }
   .codes li.alt { color: ${ACID}; }
-  .codes b { font-size: 76px; line-height: .98; font-weight: 700; letter-spacing: -.035em; }
+  .codes b { font-size: var(--code-size, 76px); line-height: .98; font-weight: 700; letter-spacing: -.035em; }
   .codes span { color: #b4b6b0; font: 600 17px/1 "IBM Plex Mono", monospace; letter-spacing: .08em; text-transform: uppercase; }
 </style></head>
 <body>
