@@ -209,6 +209,13 @@ const zhVenueText = {
     roofLabel: '8 及 10 號展館上蓋結構',
     sides: ['8 號展館地面座位', '10 號展館梯級座位'],
   },
+  'galaxy-arena': {
+    name: '銀河綜藝館',
+    subtitle: '澳門銀河 · 正面舞台及中央舞台演唱會座位表',
+    dims: '一層 101–115 區 · 二層 201–219 區 · 三層 301–317 區',
+    roofLabel: '上蓋桁架及中央大屏幕',
+    sides: ['深紅座椅', '酒紅座椅', '場地座椅', '輪椅席位'],
+  },
 };
 
 const zhLayoutText = {
@@ -230,6 +237,8 @@ const zhLayoutText = {
     name: '8 及 10 號展館 · 正面舞台',
     dims: '8 號展館地面 A–B 區及 10 號展館梯級 C–D 區',
   },
+  'galaxy-arena:end-stage': { name: '正面舞台' },
+  'galaxy-arena:center-stage': { name: '中央舞台' },
 };
 
 const zhKnownText = {
@@ -242,6 +251,9 @@ const zhKnownText = {
   'Upper West Stand': '西面上層看台',
   'Lower Level': '下層看台',
   'Upper Level': '上層看台',
+  'Level 1': '一層看台',
+  'Level 2': '二層看台',
+  'Level 3': '三層看台',
   'Wheelchair / companion position': '輪椅／陪同者席位',
   'Wheelchair position': '輪椅席位',
   'Restricted view': '視線受阻區',

@@ -91,6 +91,13 @@ test('Open Graph images exist at 1200×630 for the home page and every venue', a
   }
 });
 
+test('JSON-LD places the Macau venues in Macau', () => {
+  const galaxy = venues.find((venue) => venue.id === 'galaxy-arena');
+  const place = viewerSeo(galaxy, galaxy.layouts[0]).jsonLd['@graph'].find((node) => node['@type'] === 'EventVenue');
+  assert.deepEqual(place.address, { '@type': 'PostalAddress', addressLocality: 'Macau', addressCountry: 'MO' });
+  assert.equal(place.alternateName, '銀河綜藝館');
+});
+
 test('JSON-LD describes the site and each venue as an EventVenue', () => {
   const home = homeSeo(venues).jsonLd['@graph'];
   assert.ok(home.some((node) => node['@type'] === 'WebSite' && node.url === `${SITE_URL}/`));
@@ -103,7 +110,7 @@ test('JSON-LD describes the site and each venue as an EventVenue', () => {
     const place = graph.find((node) => node['@type'] === 'EventVenue');
     const page = graph.find((node) => node['@type'] === 'WebPage');
     assert.equal(place.name, venue.name);
-    assert.equal(place.address.addressCountry, 'HK');
+    assert.equal(place.address.addressCountry, venue.region?.country ?? 'HK');
     assert.equal(page.about['@id'], place['@id']);
     assert.equal(page.breadcrumb.itemListElement.at(-1).item, page.url);
   }

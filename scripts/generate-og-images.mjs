@@ -38,6 +38,7 @@ const SHORT_FORMS = {
   kts: { code: 'KTS' },
   awe: { code: 'AWE', caption: 'Hall 1' },
   'awe-halls': { code: 'AWE', caption: 'Halls 6 · 8 · 10' },
+  'galaxy-arena': { code: 'GA', caption: 'Galaxy Macau' },
 };
 
 const shortForm = (venue) => SHORT_FORMS[venue.id] || { code: venue.id.toUpperCase() };

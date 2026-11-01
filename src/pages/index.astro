@@ -27,13 +27,17 @@ const layoutTotal = venues.reduce((total, venue) => total + venue.layouts.filter
         {venues.map((venue, index) => {
           const text = getVenueText(ENGLISH, venue);
           const chineseText = getVenueText(TRADITIONAL_CHINESE, venue);
+          const region = 'region' in venue ? venue.region : null;
           return (
             <li class="venue-card">
               <div class="venue-card-stripe" aria-hidden="true">
                 {venue.sides.map((side) => <i style={`background:${side.color}`}></i>)}
               </div>
               <div class="venue-card-body">
-                <span class="cap">{String(index + 1).padStart(2, '0')}</span>
+                <span class="cap">
+                  {String(index + 1).padStart(2, '0')}
+                  {region && <> · <span data-en={region.name} data-zh-hk={region.zh}>{region.name}</span></>}
+                </span>
                 <h3>
                   <a class="venue-card-link" href={viewerUrl(venue.id, venue.defaultLayout)}>
                     <span data-en={text.name} data-zh-hk={chineseText.name}>{text.name}</span>
