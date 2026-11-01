@@ -2,7 +2,7 @@
 // Seat identities follow the source drawing, with estimated Block 9 rows A-H
 // restored at the user's request. Wheelchair/helper positions are omitted.
 // The interior follows photos of AsiaWorld-Arena since its 2021 retractable
-// seat-riser refit: charcoal tip-up seats on dark risers with amber-lit aisle
+// seat-riser refit: purple tip-up seats on dark risers with amber-lit aisle
 // steps, white handrails and crowd barriers, black walls carrying the lit
 // amber block numbers, black floor chairs on the concrete hall floor and a
 // black 19 m ceiling hung from a deep square grid of steel girders.
@@ -20,8 +20,9 @@ export const AWE_STAND_ROWS = [
 ];
 export const AWE_FLOOR_ROWS = ['AA', 'AB', 'AC', ...AWE_STAND_ROWS];
 const LOWER_TIER_ROWS = 12;
-// Charcoal tip-up seats on the retractable risers; black folding floor chairs.
-export const AWE_SEAT_COLORS = { stand: '#474b53', floor: '#26282d' };
+// Purple tip-up seats on the retractable risers, sampled from the lit seat
+// faces in AWE's own Hall 1 photos; black folding floor chairs.
+export const AWE_SEAT_COLORS = { stand: '#694e7a', floor: '#26282d' };
 const STAND_SEATS = { name: 'Stand seats', color: AWE_SEAT_COLORS.stand };
 const FLOOR_CHAIRS = { name: 'Floor chairs', color: AWE_SEAT_COLORS.floor };
 const SIGN_AMBER = '#f4b544';
@@ -464,7 +465,7 @@ export const awe = {
       }
     }
 
-    /* seats: charcoal stand seats and black floor chairs */
+    /* seats: purple stand seats and black floor chairs */
     const { seats, baseColors, seatIndex } = createSeatInstances(placements, {
       boxes: [
         { size: [0.45, 0.10, 0.32], pos: [0, 0.21, 0.03] },
