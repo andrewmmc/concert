@@ -1,12 +1,14 @@
 ---
 import { ENGLISH, TRADITIONAL_CHINESE, getVenueText, translate } from '../lib/i18n.js';
 import { venues } from '../venues/index.js';
+import { DEFAULT_LIGHTSTICK_THEME, LIGHTSTICK_THEMES } from '../scene.js';
 
 const { venue, layout } = Astro.props;
 const isComingSoon = (item: { id: string; comingSoon?: boolean }) => Boolean(item.comingSoon);
 const t = (key: string) => translate(ENGLISH, key);
 const text = getVenueText(ENGLISH, venue, layout);
 const chineseText = getVenueText(TRADITIONAL_CHINESE, venue, layout);
+const themeKey = (id: string) => `lightstick${id[0].toUpperCase()}${id.slice(1)}`;
 const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
 ---
 
@@ -130,6 +132,22 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
         {'showEffects' in venue && venue.showEffects && (
           <div class="setting-row"><span data-i18n="showEffects">{t('showEffects')}</span>
             <label class="switch"><input type="checkbox" data-setting="show-effects" checked /><span class="slider"></span></label></div>
+        )}
+        {'showEffects' in venue && venue.showEffects && (
+          <div class="setting-row lightstick-row" data-lightsticks>
+            <span data-i18n="lightsticks">{t('lightsticks')}</span>
+            <div class="swatches" role="radiogroup" aria-label={t('lightsticks')} data-i18n-aria-label="lightsticks">
+              {LIGHTSTICK_THEMES.map((theme) => (
+                <label class={`swatch swatch-${theme.id}`} style={theme.color === undefined ? undefined : `--swatch: #${theme.color.toString(16).padStart(6, '0')}`}>
+                  <input type="radio" name="lightstick-theme" value={theme.id} checked={theme.id === DEFAULT_LIGHTSTICK_THEME}
+                    aria-label={t(themeKey(theme.id))} data-i18n-aria-label={themeKey(theme.id)} />
+                </label>
+              ))}
+              <label class="swatch swatch-custom">
+                <input type="color" value="#ffd400" data-lightstick-custom aria-label={t('lightstickCustom')} data-i18n-aria-label="lightstickCustom" />
+              </label>
+            </div>
+          </div>
         )}
         <div class="setting-row"><span data-i18n="crowdPerformer">{t('crowdPerformer')}</span>
           <label class="switch"><input type="checkbox" data-setting="crowd" /><span class="slider"></span></label></div>

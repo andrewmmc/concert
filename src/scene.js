@@ -196,8 +196,92 @@ export function createTrusses(trusses, topY) {
   return group;
 }
 
+// Light-stick colour theme shared by every venue's show effects. `mixed`
+// keeps each venue's own colours; a theme may also be a custom '#rrggbb'.
+export const LIGHTSTICK_THEMES = Object.freeze([
+  { id: 'mixed' },
+  { id: 'pink', color: 0xff4fa3 },
+  { id: 'blue', color: 0x2f7bff },
+  { id: 'purple', color: 0x9b4dff },
+  { id: 'green', color: 0x22e06b },
+  { id: 'red', color: 0xff2b3a },
+  { id: 'white', color: 0xf4f6ff },
+  { id: 'rainbow' },
+]);
+export const DEFAULT_LIGHTSTICK_THEME = 'mixed';
+const RAINBOW = [0xff2b3a, 0xff8a1f, 0xffe14d, 0x22e06b, 0x2f7bff, 0x9b4dff, 0xff4fa3];
+const PHONE_TORCH = 0xfff6e6;
+let lightstickTheme = DEFAULT_LIGHTSTICK_THEME;
+let lightstickVersion = 0;
+
+export function normalizeLightstickTheme(value) {
+  const text = String(value ?? '').trim().toLowerCase();
+  if (LIGHTSTICK_THEMES.some((theme) => theme.id === text)) return text;
+  return /^#[0-9a-f]{6}$/.test(text) ? text : DEFAULT_LIGHTSTICK_THEME;
+}
+
+// Single colour of a theme, or undefined for the multi-colour themes.
+function themeColor(theme) {
+  if (theme.startsWith('#')) return parseInt(theme.slice(1), 16);
+  return LIGHTSTICK_THEMES.find((entry) => entry.id === theme)?.color;
+}
+
+export function getLightstickTheme() {
+  return lightstickTheme;
+}
+
+// Bumped on every theme change, so painters know to recolour.
+export function lightstickThemeVersion() {
+  return lightstickVersion;
+}
+
+export function setLightstickTheme(value) {
+  const next = normalizeLightstickTheme(value);
+  if (next !== lightstickTheme) {
+    lightstickTheme = next;
+    lightstickVersion++;
+  }
+  return lightstickTheme;
+}
+
+// Hex colour of the k-th light-stick; `defaults` are the venue's own colours
+// for the mixed theme, where every fifth stick is a phone torch.
+export function lightstickColor(k, defaults, theme = lightstickTheme) {
+  if (theme === 'rainbow') return RAINBOW[Math.floor(hashUnit(`stick${k}`) * RAINBOW.length)];
+  const single = themeColor(theme);
+  if (single !== undefined) return single;
+  return k % 5 === 0 ? PHONE_TORCH : defaults[k % defaults.length];
+}
+
+// Moving-head cue colours under a theme: the venue's own, the rainbow, or the
+// theme colour alternating with a paler tint of it.
+export function stageWashColors(defaults, theme = lightstickTheme) {
+  if (theme === 'rainbow') return RAINBOW;
+  const single = themeColor(theme);
+  if (single === undefined) return defaults;
+  return [single, new THREE.Color(single).lerp(new THREE.Color(0xffffff), 0.45).getHex()];
+}
+
+// Returns sync(), which writes lightstickColor(k, defaults) into RGB entry k
+// of `attribute` (a BufferAttribute or InstancedMesh.instanceColor) whenever
+// the theme has changed since its last call; call it from a frame tick.
+export function lightstickPainter(attribute, defaults) {
+  let painted = -1;
+  const color = new THREE.Color();
+  return () => {
+    if (painted === lightstickVersion) return false;
+    for (let k = 0; k < attribute.count; k++) {
+      color.setHex(lightstickColor(k, defaults));
+      attribute.setXYZ(k, color.r, color.g, color.b);
+    }
+    attribute.needsUpdate = true;
+    painted = lightstickVersion;
+    return true;
+  };
+}
+
 // Moving-head fixtures with additive beams that sweep and change colour on
-// each cue; returns { group, tick(seconds) }.
+// each cue, tinted by the light-stick theme; returns { group, tick(seconds) }.
 export function createMovingHeads(fixtures, { colors, length = 22, radius = 2.1, cueSeconds = 4 }) {
   const group = new THREE.Group();
   const headGeo = new THREE.BoxGeometry(0.45, 0.5, 0.45);
@@ -213,15 +297,21 @@ export function createMovingHeads(fixtures, { colors, length = 22, radius = 2.1,
     group.add(head, beam, lens);
     return { f, i, beam, lens };
   });
+  let palette = colors;
+  let paletteVersion = -1;
   const tick = (t) => {
     const cue = Math.floor(t / cueSeconds);
+    if (paletteVersion !== lightstickVersion) {
+      palette = stageWashColors(colors);
+      paletteVersion = lightstickVersion;
+    }
     for (const { f, i, beam, lens } of beams) {
       const tilt = 0.55 + 0.3 * Math.sin(t * 0.8 + f.phase);
       const pan = 0.35 * Math.sin(t * 0.55 + f.phase * 1.7);
       const ax = f.dirX * Math.cos(pan) - f.dirZ * Math.sin(pan);
       const az = f.dirX * Math.sin(pan) + f.dirZ * Math.cos(pan);
       beam.rotation.set(-az * tilt, 0, ax * tilt);
-      beam.material.color.setHex(colors[(i + cue) % colors.length]);
+      beam.material.color.setHex(palette[(i + cue) % palette.length]);
       lens.material.color.copy(beam.material.color);
     }
   };
@@ -229,21 +319,19 @@ export function createMovingHeads(fixtures, { colors, length = 22, radius = 2.1,
 }
 
 // Glowing light-sticks and phone torches held up above a deterministic share
-// of the seats; returns { points, tick(seconds) }.
+// of the seats, coloured by the light-stick theme; returns { points, tick(seconds) }.
 export function createLightsticks(placements, { fraction, seed, colors, lift = 1.05, size = 0.22 }) {
   const picked = pickLightsticks(placements, fraction, seed);
   const positions = new Float32Array(picked.length * 3);
-  const tints = new Float32Array(picked.length * 3);
-  const tint = new THREE.Color();
   picked.forEach((index, k) => {
     const p = placements[index];
     positions.set([p.x, p.y + lift, p.z], k * 3);
-    tint.setHex(k % 5 === 0 ? 0xfff6e6 : colors[k % colors.length]);
-    tints.set([tint.r, tint.g, tint.b], k * 3);
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(picked.length * 3), 3));
+  const repaint = lightstickPainter(geometry.getAttribute('color'), colors);
+  repaint();
   const glow = document.createElement('canvas'); glow.width = glow.height = 64;
   const g = glow.getContext('2d');
   const halo = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -255,7 +343,7 @@ export function createLightsticks(placements, { fraction, seed, colors, lift = 1
     blending: THREE.AdditiveBlending, depthWrite: false,
   });
   const points = new THREE.Points(geometry, material);
-  return { points, tick: (t) => { material.opacity = 0.7 + 0.25 * Math.sin(t * 3.3); } };
+  return { points, tick: (t) => { repaint(); material.opacity = 0.7 + 0.25 * Math.sin(t * 3.3); } };
 }
 
 // LED screen of w × h facing +Z on a dark backing box.
@@ -967,11 +1055,11 @@ export function createConcertCrowd({ placements, crowd: spec = {}, stage, showGr
     group.add(deck);
   }
 
-  // Light-stick colours live in each arm mesh's instanceColor (stick k of a
-  // mesh starts as CROWD_LIGHTSTICK_COLORS[k % 4]); `showTicks` run every
-  // frame while the show is on, e.g. to repaint them for a colour theme.
+  // Light-stick colours live in each arm mesh's instanceColor and follow the
+  // shared light-stick theme, repainted by `showTicks` while the show is on.
   const lightsticks = armMeshes.filter((arms) => arms.instanceColor).map((arms) => arms.instanceColor);
   const showTicks = [];
+  for (const attr of lightsticks) { const sync = lightstickPainter(attr, CROWD_LIGHTSTICK_COLORS); sync(); showTicks.push(sync); }
 
   addFrameHook(group, () => {
     const t = performance.now() / 1000;

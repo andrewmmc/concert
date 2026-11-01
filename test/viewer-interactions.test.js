@@ -44,13 +44,14 @@ function element() {
       for (const callback of events.get(name) || []) callback({ currentTarget: this, ...event });
     },
     setAttribute() {},
+    querySelectorAll: () => [],
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
   };
 }
 
 // `phone` is false (desktop), true (portrait bottom sheet) or 'landscape'
 // (touch landscape drawer, which matches only the compact-layout query).
-function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '', search = '', navigator = {}, sightlines: venueSightlines } = {}) {
+function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '', search = '', navigator = {}, localStorage, sightlines: venueSightlines } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -61,6 +62,9 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '',
   root.querySelector = tooltip.querySelector = query;
   const inputs = ['section', 'row', 'seat'].map((name) => query(`[data-search="${name}"]`));
   root.querySelectorAll = () => inputs;
+  const radios = sceneHelpers.LIGHTSTICK_THEMES.map(({ id }) => Object.assign(element(), { name: 'lightstick-theme', value: id }));
+  query('[data-lightsticks]').querySelectorAll = () => radios;
+  query('[data-lightstick-custom]').parentElement = query('.swatch-custom');
   const placements = [
     { x: 10, y: 0, z: 100, yaw: 0, sec: 40, row: 1, seat: 1, color: '#ff0000' },
     { x: 11, y: 0, z: 100, yaw: 0, sec: 40, row: 1, seat: 2, color: '#00ff00' },
@@ -107,7 +111,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '',
   runInNewContext(source + '\ninitializeViewer();', {
     ...sceneHelpers, ...i18n, ...seatLink, ...sightlines, performance,
     createScene: () => engine,
-    initializeLocale() {}, getActiveLocale: () => i18n.ENGLISH,
+    initializeLocale() {}, getActiveLocale: () => i18n.ENGLISH, localStorage,
     getVenue: () => venue, resolveLayout: () => ({ id: 'center-stage' }), venues: [venue],
     document: { querySelector: query, activeElement: { blur() {} }, title: 'Hong Kong Coliseum' },
     location, history, navigator, URL, setTimeout: () => 0, clearTimeout() {},
@@ -121,7 +125,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '',
     cancelAnimationFrame: (id) => frames.delete(id),
   });
   return {
-    query, model, engine, window, location, history,
+    query, model, engine, window, radios, location, history,
     frame() {
       const pending = [...frames.values()];
       frames.clear();
@@ -438,4 +442,58 @@ test('the obstructed-view switch tints affected seats and greys out clear ones',
   input.emit('change');
   assertColor(viewer.color(0), base(0));
   assertColor(viewer.color(1), base(1));
+});
+
+function memoryStorage(entries = {}) {
+  const data = new Map(Object.entries(entries));
+  return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)) };
+}
+
+test('the light-stick colours appear only while show effects are on', () => {
+  const viewer = viewerFixture({ showGroup: new THREE.Group() });
+  const input = viewer.query('[data-setting="show-effects"]');
+  const row = viewer.query('[data-lightsticks]');
+  assert.equal(row.hidden, true);
+  input.checked = true;
+  input.emit('change');
+  assert.equal(row.hidden, false);
+  input.checked = false;
+  input.emit('change');
+  assert.equal(row.hidden, true);
+});
+
+test('picking a light-stick colour sets the shared theme and remembers it', (t) => {
+  t.after(() => sceneHelpers.setLightstickTheme(sceneHelpers.DEFAULT_LIGHTSTICK_THEME));
+  const localStorage = memoryStorage();
+  const viewer = viewerFixture({ localStorage });
+  const row = viewer.query('[data-lightsticks]');
+  const pink = viewer.radios.find((radio) => radio.value === 'pink');
+  row.emit('change', { target: pink });
+  assert.equal(sceneHelpers.getLightstickTheme(), 'pink');
+  assert.equal(localStorage.getItem('concert-lightsticks'), 'pink');
+  assert.deepEqual(viewer.radios.filter((radio) => radio.checked).map((radio) => radio.value), ['pink']);
+
+  const custom = viewer.query('[data-lightstick-custom]');
+  custom.value = '#12AB34';
+  row.emit('input', { target: custom });
+  assert.equal(sceneHelpers.getLightstickTheme(), '#12ab34');
+  assert.equal(localStorage.getItem('concert-lightsticks'), '#12ab34');
+  assert.equal(viewer.radios.some((radio) => radio.checked), false);
+  assert.equal(viewer.query('.swatch-custom').classList.contains('active'), true);
+});
+
+test('a remembered light-stick colour is restored on load', (t) => {
+  t.after(() => sceneHelpers.setLightstickTheme(sceneHelpers.DEFAULT_LIGHTSTICK_THEME));
+  const viewer = viewerFixture({ localStorage: memoryStorage({ 'concert-lightsticks': 'rainbow' }) });
+  assert.equal(sceneHelpers.getLightstickTheme(), 'rainbow');
+  assert.equal(viewer.radios.find((radio) => radio.checked)?.value, 'rainbow');
+});
+
+test('an unreadable or unknown saved light-stick colour falls back to the venue mix', (t) => {
+  t.after(() => sceneHelpers.setLightstickTheme(sceneHelpers.DEFAULT_LIGHTSTICK_THEME));
+  sceneHelpers.setLightstickTheme('red');
+  viewerFixture({ localStorage: memoryStorage({ 'concert-lightsticks': 'chartreuse' }) });
+  assert.equal(sceneHelpers.getLightstickTheme(), 'mixed');
+  const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  assert.doesNotThrow(() => viewerFixture({ localStorage: blocked }));
 });

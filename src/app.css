@@ -370,6 +370,19 @@
   .switch input:checked + .slider { background: var(--signal); }
   .switch input:checked + .slider::before { transform: translateX(14px); }
   .switch input:focus-visible + .slider { outline: 3px solid rgba(27, 77, 255, .28); outline-offset: 2px; }
+  .lightstick-row { flex-wrap: wrap; }
+  .lightstick-row[hidden] { display: none; }
+  .swatches { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .swatch { position: relative; width: 20px; height: 20px; border-radius: 50%; background: var(--swatch, #888); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); cursor: pointer; }
+  .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .swatch:has(input:checked) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .swatch:has(input:focus-visible) { outline: 3px solid rgba(27, 77, 255, .5); outline-offset: 2px; }
+  .swatch-mixed { background: linear-gradient(135deg, #ff4fa3 0 33%, #fff6e6 33% 66%, #2f7bff 66%); }
+  .swatch-rainbow { background: conic-gradient(#ff2b3a, #ff8a1f, #ffe14d, #22e06b, #2f7bff, #9b4dff, #ff4fa3, #ff2b3a); }
+  .swatch-custom { background: conic-gradient(from 45deg, #ffd400, #22d3ee, #ff4fa3, #ffd400); }
+  .swatch-custom.active { background: var(--swatch); outline: 2px solid var(--ink); outline-offset: 2px; }
+  .swatch-custom.active::after { content: none; }
+  .swatch-custom::after { content: "+"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; font-weight: 700; text-shadow: 0 0 2px #000; pointer-events: none; }
   .plan-link { display: flex; justify-content: space-between; margin-top: 8px; color: var(--ink); font-family: var(--grotesk); font-size: 14px; font-weight: 600; text-decoration: none; }
   .plan-link:hover { color: var(--signal); }
 
@@ -523,6 +536,8 @@
     .switch { width: 44px; height: 26px; }
     .slider::before { width: 20px; height: 20px; }
     .switch input:checked + .slider::before { transform: translateX(18px); }
+    .swatches { gap: 8px; }
+    .swatch { width: 28px; height: 28px; }
     .plan-link { margin-top: 12px; padding: 6px 0; }
 
     #tooltip { white-space: normal; max-width: calc(100vw - 32px); }

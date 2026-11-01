@@ -20,6 +20,14 @@ import {
   hashUnit,
   mosaicColor,
   pickLightsticks,
+  DEFAULT_LIGHTSTICK_THEME,
+  getLightstickTheme,
+  LIGHTSTICK_THEMES,
+  lightstickColor,
+  lightstickPainter,
+  normalizeLightstickTheme,
+  setLightstickTheme,
+  stageWashColors,
   profileStripGeo,
   radialBins,
   terraceRings,
@@ -415,4 +423,65 @@ test('profileStripGeo lofts per-sector rings and skips sectors without a radius'
   closeTo(positions.getY(5), 2);
   const holed = profileStripGeo([{ r: [10, NaN, 10, 10], y: 0 }, { r: [10, 10, 10, 10], y: 2 }]);
   assert.equal(holed.index.count, 2 * 6);
+});
+
+test('normalizeLightstickTheme accepts presets and #rrggbb, else the venue mix', () => {
+  assert.equal(DEFAULT_LIGHTSTICK_THEME, 'mixed');
+  for (const { id } of LIGHTSTICK_THEMES) assert.equal(normalizeLightstickTheme(id), id);
+  assert.equal(normalizeLightstickTheme(' PINK '), 'pink');
+  assert.equal(normalizeLightstickTheme('#FFAA00'), '#ffaa00');
+  for (const bad of [null, undefined, '', 'teal', '#fff', '#ggg000', 'rgb(1,2,3)']) {
+    assert.equal(normalizeLightstickTheme(bad), 'mixed');
+  }
+});
+
+test('lightstickColor keeps venue colours for the mix and recolours every stick otherwise', () => {
+  const venue = [0x111111, 0x222222, 0x333333];
+  assert.equal(lightstickColor(0, venue, 'mixed'), 0xfff6e6, 'every fifth stick is a phone torch');
+  assert.equal(lightstickColor(1, venue, 'mixed'), 0x222222);
+  assert.equal(lightstickColor(3, venue, 'mixed'), 0x111111);
+  for (let k = 0; k < 10; k++) {
+    assert.equal(lightstickColor(k, venue, 'pink'), 0xff4fa3);
+    assert.equal(lightstickColor(k, venue, '#12ab34'), 0x12ab34);
+  }
+  const rainbow = new Set(Array.from({ length: 200 }, (_, k) => lightstickColor(k, venue, 'rainbow')));
+  assert.ok(rainbow.size >= 6, 'rainbow spreads across the hues');
+  assert.equal(lightstickColor(7, venue, 'rainbow'), lightstickColor(7, venue, 'rainbow'));
+});
+
+test('stageWashColors tints the moving heads to the theme', () => {
+  const venue = [0x111111, 0x222222];
+  assert.equal(stageWashColors(venue, 'mixed'), venue);
+  const [main, pale] = stageWashColors(venue, 'red');
+  assert.equal(main, 0xff2b3a);
+  assert.ok(pale !== main && (pale & 0xff) > (main & 0xff), 'the second cue is a paler tint');
+  assert.ok(stageWashColors(venue, 'rainbow').length > 2);
+});
+
+test('setLightstickTheme recolours painted light-sticks and moving heads live', (t) => {
+  t.after(() => setLightstickTheme(DEFAULT_LIGHTSTICK_THEME));
+  setLightstickTheme('mixed');
+  const venue = [0x00ff00];
+  const attribute = new THREE.Float32BufferAttribute(new Float32Array(4 * 3), 3);
+  const sync = lightstickPainter(attribute, venue);
+  const heads = createMovingHeads([{ x: 0, y: 10, z: 0, dirX: 1, dirZ: 0, phase: 0 }], { colors: venue });
+  const beam = heads.group.children[1];
+  const rgb = (k) => new THREE.Color(attribute.getX(k), attribute.getY(k), attribute.getZ(k)).getHex();
+  assert.equal(sync(), true);
+  assert.equal(rgb(1), 0x00ff00);
+  assert.equal(sync(), false, 'nothing to repaint until the theme changes');
+  heads.tick(0);
+  assert.equal(beam.material.color.getHex(), 0x00ff00);
+
+  assert.equal(setLightstickTheme('blue'), 'blue');
+  assert.equal(getLightstickTheme(), 'blue');
+  assert.equal(sync(), true);
+  for (let k = 0; k < 4; k++) assert.equal(rgb(k), 0x2f7bff);
+  heads.tick(0);
+  assert.equal(beam.material.color.getHex(), 0x2f7bff);
+
+  setLightstickTheme('not-a-theme');
+  assert.equal(getLightstickTheme(), 'mixed');
+  sync();
+  assert.equal(rgb(0), 0xfff6e6);
 });
