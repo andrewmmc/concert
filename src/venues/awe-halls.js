@@ -338,6 +338,19 @@ export function aweHallsShowRig(layoutId = 'th8400') {
   return rig;
 }
 
+/* Concert crowd data (metres): seated figures on the Hall 8 chairs and the
+   Hall 10 riser, and the singer at the front of the Hall 6 / 8 stage facing
+   the halls. */
+export function aweHallsCrowdPlan(layoutId = 'th8400') {
+  const definition = layoutDefinition(layoutId);
+  const project = projector(definition);
+  const [x0, y0, x1] = definition.stage;
+  return {
+    scale: 1, seatY: 0.26, seed: 810,
+    performer: { x: project.x((x0 + x1) / 2), y: 1.075, z: project.z(y0) - 1.5, yaw: 0 },
+  };
+}
+
 function addStage(scene, definition, project) {
   const [x0, y0, x1, y1] = definition.stage;
   const w = project.length(x1 - x0), d = project.length(y1 - y0);
@@ -668,6 +681,7 @@ export const aweHalls = {
       labelGroup,
       showGroup,
       describe,
+      crowd: aweHallsCrowdPlan(layout),
     };
   },
 };

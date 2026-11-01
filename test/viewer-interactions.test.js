@@ -270,6 +270,30 @@ test('venues without a retractable roof ignore the roof switch', () => {
   assert.doesNotThrow(() => input.emit('change'));
 });
 
+test('the crowd switch is off by default and builds the crowd on first use', () => {
+  const showGroup = new THREE.Group();
+  const viewer = viewerFixture({ showGroup });
+  const crowd = () => viewer.engine.scene.getObjectByName('concert-crowd');
+  const input = viewer.query('[data-setting="crowd"]');
+  assert.equal(input.checked, false);
+  assert.equal(crowd(), undefined);
+  input.checked = true;
+  input.emit('change');
+  assert.equal(crowd().visible, true);
+  assert.ok(crowd().getObjectByName('performer'), 'singer on the stage');
+  const seated = crowd().getObjectByName('crowd-seated');
+  const matrix = new THREE.Matrix4();
+  viewer.search(1);
+  seated.getMatrixAt(1, matrix);
+  assert.equal(matrix.determinant(), 0, 'the chosen seat is cleared of its figure');
+  viewer.query('[data-action="clear"]').emit('click');
+  seated.getMatrixAt(1, matrix);
+  assert.notEqual(matrix.determinant(), 0);
+  input.checked = false;
+  input.emit('change');
+  assert.equal(crowd().visible, false);
+});
+
 test('venues without show effects ignore the switch', () => {
   const viewer = viewerFixture();
   const input = viewer.query('[data-setting="show-effects"]');

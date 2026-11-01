@@ -1,4 +1,5 @@
 import {
+  createConcertCrowd,
   createScene,
   fitCameraPosition,
   getSeatSurroundingsView,
@@ -78,6 +79,7 @@ export function initializeViewer() {
   const labelsInput = root.querySelector('[data-setting="labels"]');
   const autoRotateInput = root.querySelector('[data-setting="auto-rotate"]');
   const showInput = root.querySelector('[data-setting="show-effects"]');
+  const crowdInput = root.querySelector('[data-setting="crowd"]');
   const roofOpenInput = root.querySelector('[data-setting="roof-open"]');
   const viewerPanel = root.querySelector('#viewer-controls');
   const panelButton = root.querySelector('[data-action="panel"]');
@@ -100,6 +102,8 @@ export function initializeViewer() {
   let showGroup;
   let setRoofOpen;
   let describe;
+  let model;
+  let crowd = null;
   let hoveredId = -1;
   let pinnedId = -1;
   let seatViewMode = null;
@@ -128,6 +132,20 @@ export function initializeViewer() {
     if (index < 0) return;
     seats.setColorAt(index, color);
     seats.instanceColor.needsUpdate = true;
+    crowd?.highlight(index, color === HOVER || color === PIN ? color : null);
+  }
+
+  // The crowd is built on first use; the chosen seat stays clear of figures,
+  // as does its sight line to the stage in stage view.
+  function syncCrowd() {
+    if (crowdInput?.checked && !crowd) {
+      crowd = createConcertCrowd(model);
+      modelGroup.add(crowd.group);
+    }
+    if (!crowd) return;
+    crowd.group.visible = !!crowdInput?.checked;
+    const view = pinnedId >= 0 && seatViewMode === 'stage' ? getSeatView(placements[pinnedId], stage) : null;
+    crowd.setFocus(pinnedId, view);
   }
 
   function baseColor(index) {
@@ -186,6 +204,7 @@ export function initializeViewer() {
     surroundingsButton.classList.toggle('active', mode === 'surroundings');
     controls.autoRotate = autoRotateInput.checked && !mode;
     labelGroup.visible = labelsInput.checked && !mode;
+    syncCrowd();
   }
 
   function clearPin({ reset = false } = {}) {
@@ -249,7 +268,8 @@ export function initializeViewer() {
 
   function buildModel() {
     disposeGroup(modelGroup);
-    const model = venue.build({ scene: modelGroup }, { layout: layout.id });
+    crowd = null;
+    model = venue.build({ scene: modelGroup }, { layout: layout.id });
     ({
       placements,
       seats,
@@ -267,6 +287,7 @@ export function initializeViewer() {
     if (setRoofOpen && roofOpenInput) setRoofOpen(roofOpenInput.checked, { instant: true });
     labelGroup.visible = labelsInput.checked;
     if (showGroup && showInput) showGroup.visible = showInput.checked;
+    syncCrowd();
 
     const framing = defaultFraming();
     camera.position.copy(framing.position);
@@ -499,6 +520,7 @@ export function initializeViewer() {
   showInput?.addEventListener('change', () => {
     if (showGroup) showGroup.visible = showInput.checked;
   });
+  crowdInput?.addEventListener('change', syncCrowd);
   roofOpenInput?.addEventListener('change', () => {
     setRoofOpen?.(roofOpenInput.checked);
   });

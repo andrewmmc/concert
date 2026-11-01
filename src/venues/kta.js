@@ -336,6 +336,16 @@ export const KTA_HALL = {
   scoreboard: { x: -4, y: 16.5, w: 12, d: 7, h: 3.6 },
 };
 
+// Concert crowd data (scene units ≈ metres): seated figures on the bowl and
+// arena-floor chairs, none on the row R / S wheelchair positions, and the
+// singer at the head of the runway on the stage front, facing west.
+export function ktaCrowdPlan() {
+  return {
+    scale: 1, seatY: 0.26, seed: 2025,
+    performer: { x: KTA_STAGE.x - KTA_STAGE.w / 2 + 1.6, y: STAGE_TOP + 0.01, z: KTA_STAGE.z, yaw: -Math.PI / 2 },
+  };
+}
+
 // Concert rig: three trusses across the stage aimed back over the floor and
 // two along the runway aimed at the side stands.
 export function ktaShowRig() {
@@ -823,6 +833,7 @@ export const kta = {
       labelGroup,
       showGroup,
       describe,
+      crowd: ktaCrowdPlan(),
     };
   },
 };
