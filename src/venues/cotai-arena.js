@@ -24,7 +24,7 @@ import {
 import { rigBoxes } from '../lib/sightlines.js';
 import {
   COTAI_LOWER_SECTIONS, COTAI_UPPER_SECTIONS, COTAI_VIP_BOXES, COTAI_WHEELCHAIR_PER_BAY, cotaiLayout, COTAI_LAYOUTS,
-  rowLetters,
+  cotaiSectionConfidence, rowLetters,
 } from './cotai-arena-data.js';
 
 export { COTAI_LAYOUTS, cotaiLayout };
@@ -93,8 +93,8 @@ function sideRanges(sections, weight) {
   return ranges;
 }
 const rowsOf = ([first, last]) => rowLetters(first, last);
-const LOWER_RANGES = sideRanges(COTAI_LOWER_SECTIONS, (s) =>
-  ((s.tel?.[2] ?? 0) + s.fixed[2]) / ((s.tel ? rowsOf(s.tel).length : 0) + rowsOf(s.fixed).length));
+const LOWER_RANGES = sideRanges(COTAI_LOWER_SECTIONS, (s) => Math.max(
+  s.tel ? s.tel[2] / rowsOf(s.tel).length : 0, s.fixed[2] / rowsOf(s.fixed).length));
 const UPPER_RANGES = sideRanges(COTAI_UPPER_SECTIONS, (s) => s.total / rowsOf(s.rows).length);
 
 const rowIndex = (row) => row.charCodeAt(0) - 65;
@@ -156,23 +156,27 @@ function point(side, d, a) {
 }
 
 // Seat counts per row for each block (telescopic / fixed / upper), fixed for
-// every layout so retracting rows never renumbers the rest.
-function blockRows(id, side, range, rows, total, depthOf) {
-  const lengths = rows.map((row) => { const [a0, a1] = span(range, side, depthOf(row)); return a1 - a0; });
-  const counts = splitSeats(total, lengths, MIN_PITCH);
-  return rows.map((row, k) => ({ row, n: counts[k] }));
+// every layout so retracting rows never renumbers the rest.  Pinned rows take
+// their printed counts; straight side blocks spread the rest evenly, others in
+// proportion to row length.
+function blockRows({ side, even = false, pins = {} }, range, rows, total, depthOf) {
+  const free = rows.filter((row) => pins[row] === undefined);
+  const lengths = free.map((row) => { const [a0, a1] = span(range, side, depthOf(row)); return even ? 1 : a1 - a0; });
+  const pinned = rows.reduce((sum, row) => sum + (pins[row] ?? 0), 0);
+  const counts = splitSeats(total - pinned, lengths, even ? 0 : MIN_PITCH);
+  return rows.map((row) => ({ row, n: pins[row] ?? counts[free.indexOf(row)] }));
 }
 
 export const COTAI_ROW_COUNTS = (() => {
   const map = new Map();
   for (const s of COTAI_LOWER_SECTIONS) {
     const range = LOWER_RANGES.get(s.id);
-    const tel = s.tel ? blockRows(s.id, s.side, range, rowsOf(s.tel), s.tel[2], lowerDepth).map((r) => ({ ...r, block: `T${s.id}` })) : [];
-    const fixed = blockRows(s.id, s.side, range, rowsOf(s.fixed), s.fixed[2], lowerDepth).map((r) => ({ ...r, block: String(s.id) }));
+    const tel = s.tel ? blockRows(s, range, rowsOf(s.tel), s.tel[2], lowerDepth).map((r) => ({ ...r, block: `T${s.id}` })) : [];
+    const fixed = blockRows(s, range, rowsOf(s.fixed), s.fixed[2], lowerDepth).map((r) => ({ ...r, block: String(s.id) }));
     map.set(s.id, [...tel, ...fixed]);
   }
   for (const s of COTAI_UPPER_SECTIONS) {
-    map.set(s.id, blockRows(s.id, s.side, UPPER_RANGES.get(s.id), rowsOf(s.rows), s.total, upperDepth)
+    map.set(s.id, blockRows(s, UPPER_RANGES.get(s.id), rowsOf(s.rows), s.total, upperDepth)
       .map((r) => ({ ...r, block: String(s.id) })));
   }
   return map;
@@ -526,6 +530,19 @@ function addLabels(scene, placements) {
   return group;
 }
 
+// No section has every seat number on a public map, so the plan stays
+// estimated; sections whose row letters and seat-number range a ticketing
+// map prints are partial.
+export const COTAI_SEAT_PLAN = {
+  status: 'estimated',
+  note: 'Section totals from the official floor plan; row letters, seat-1 ends and some seat ranges from Cotai Ticketing maps. Seats per row are estimated — no public map lists every seat.',
+  noteZh: '各區座位總數取自官方平面圖；行號、1 號座位方向及部分座位號碼範圍取自金光票務座位圖。每行座位數為估算，並無公開資料列出每個座位。',
+  sections: Object.fromEntries([
+    ...COTAI_LOWER_SECTIONS.map((s) => s.id), ...COTAI_UPPER_SECTIONS.map((s) => s.id),
+    ...COTAI_VIP_BOXES.map((b) => b.id), 'VIP', 'AR', 'FN', 'FS',
+  ].map((id) => [String(id), cotaiSectionConfidence(id) === 'seats' ? 'partial' : 'estimated'])),
+};
+
 export const cotaiArena = {
   id: 'cotai-arena',
   name: 'Cotai Arena',
@@ -535,6 +552,7 @@ export const cotaiArena = {
   dims: 'Lower bowl 101–126 with telescopic rows, VIP boxes and upper bowl 201–232 round a 26 m × 61 m floor · up to 14,000',
   roofLabel: 'Roof grid and rigging',
   showEffects: true,
+  seatPlan: COTAI_SEAT_PLAN,
   sightlines: cotaiSightlines,
   defaultCamera: { position: [58, 66, -96], target: [0, 3, 2] },
   defaultLayout: 'end-stage',

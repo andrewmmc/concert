@@ -4,10 +4,11 @@ import test from 'node:test';
 import { ENGLISH, TRADITIONAL_CHINESE, getVenueText } from '../src/lib/i18n.js';
 import { assessSeat, compileSightlines } from '../src/lib/sightlines.js';
 import {
-  COTAI_PUBLISHED_CAPACITY, COTAI_LOWER_SECTIONS, COTAI_UPPER_SECTIONS, COTAI_VIP_BOXES, cotaiBowlPlanTotal,
+  COTAI_PUBLISHED_CAPACITY, COTAI_LOWER_SECTIONS, COTAI_SECTION_SOURCES, COTAI_UPPER_SECTIONS, COTAI_VIP_BOXES,
+  cotaiBowlPlanTotal, cotaiSectionConfidence,
 } from '../src/venues/cotai-arena-data.js';
 import {
-  COTAI_ROW_COUNTS, cotaiArena, cotaiPlacements, cotaiSeatTotals, cotaiSightlines, cotaiStage, splitSeats,
+  COTAI_ROW_COUNTS, COTAI_SEAT_PLAN, cotaiArena, cotaiPlacements, cotaiSeatTotals, cotaiSightlines, cotaiStage, splitSeats,
 } from '../src/venues/cotai-arena.js';
 import { getVenue } from '../src/venues/index.js';
 
@@ -60,7 +61,7 @@ test('modelled totals stay within the published 14,000 capacity', () => {
     lower: 4665, vip: 158, upper: 4882, floor: 1980, wheelchair: 16, seats: 11685,
   });
   assert.deepEqual(cotaiSeatTotals('centre-stage'), {
-    lower: 5479, vip: 158, upper: 4882, floor: 1480, wheelchair: 16, seats: 11999,
+    lower: 5517, vip: 158, upper: 4882, floor: 1480, wheelchair: 16, seats: 12037,
   });
   for (const id of ['end-stage', 'centre-stage']) {
     const { seats, wheelchair } = cotaiSeatTotals(id);
@@ -76,8 +77,8 @@ test('row letters stop at the ends printed on the Cotai Ticketing maps', () => {
   assert.deepEqual(rowsIn(CENTRE, 219), 'ABCDEFGHIJK'.split(''));
   assert.deepEqual(rowsIn(CENTRE, 221), 'ABCDEFGHIJKLM'.split(''));
   assert.deepEqual(rowsIn(CENTRE, 224), 'ABCDEFGHIJ'.split(''));
-  // Fan seat-view posts: 120-P-13, 112-D-11, 116-R-13, 125-L-2, 125-O-16, 217-E-6.
-  for (const [sec, row, seat] of [[120, 'P', 13], [112, 'D', 11], [116, 'R', 13], [125, 'L', 2], [125, 'O', 16], [217, 'E', 6]]) {
+  // Fan seat-view posts.
+  for (const [sec, row, seat] of [[120, 'P', 13], [112, 'D', 11], [116, 'R', 13], [125, 'J', 7], [125, 'L', 2], [125, 'O', 16], [217, 'E', 6], [224, 'G', 5], [227, 'C', 1]]) {
     assert.ok(find(END, sec, row, seat), `${sec}-${row}-${seat}`);
   }
 });
@@ -197,4 +198,71 @@ test('English and Traditional Chinese labels', () => {
   assert.equal(getVenueText(TRADITIONAL_CHINESE, venue, venue.layouts[0]).layoutName, '正面舞台');
   assert.equal(getVenueText(TRADITIONAL_CHINESE, venue, venue.layouts[1]).layoutName, '四面台');
   assert.equal(getVenueText(TRADITIONAL_CHINESE, venue).sides.length, venue.sides.length);
+});
+
+const rowCount = (sec, row) => COTAI_ROW_COUNTS.get(sec).find((r) => r.row === row)?.n;
+const blockRows = (sec, block) => COTAI_ROW_COUNTS.get(sec).filter((r) => r.block === block);
+
+test('rows printed on the NBA China Games 2026 map keep their seat ranges', () => {
+  // 107 row A is numbered 1→17; T107's 187 seats are 11 such rows (A–K).
+  assert.equal(rowCount(107, 'A'), 17);
+  assert.deepEqual(blockRows(107, 'T107').map((r) => r.n), Array(11).fill(17));
+  assert.deepEqual(blockRows(107, 'T107').map((r) => r.row), 'ABCDEFGHIJK'.split(''));
+  // 120 row B is numbered 22←1; T120's 242 seats are 11 rows of 22.
+  assert.equal(rowCount(120, 'B'), 22);
+  assert.deepEqual(blockRows(120, 'T120').map((r) => r.n), Array(11).fill(22));
+});
+
+test('side blocks drawn as 1–16 rectangles seat 16 to a telescopic row', () => {
+  for (const sec of [112, 113, 114, 115]) {
+    assert.deepEqual(blockRows(sec, `T${sec}`).map((r) => r.n), Array(12).fill(16), String(sec));
+    assert.deepEqual(blockRows(sec, `T${sec}`).map((r) => r.row), 'ABCDEFGHIJKL'.split(''), String(sec));
+  }
+  for (const sec of [125, 102]) {
+    assert.deepEqual(blockRows(sec, `T${sec}`).map((r) => r.n), Array(9).fill(16), String(sec));
+    // 162 fixed seats over rows J–S cannot all be 16: two rows carry 17.
+    assert.deepEqual(blockRows(sec, String(sec)).map((r) => r.n).sort(), [...Array(8).fill(16), 17, 17], String(sec));
+  }
+});
+
+test('seat 1 sits at the end the ticketing maps number from', () => {
+  const ends = (sec, row) => [find(END, sec, row, 1), find(END, sec, row, seatsIn(END, sec, row).length)];
+  // East side (101/102/125/126): seat 1 toward the 120 end (−z).
+  for (const sec of [125, 102]) { const [a, b] = ends(sec, 'M'); assert.ok(a.z < b.z, String(sec)); }
+  // West side (112–115): seat 1 toward the 107 end (+z).
+  for (const sec of [112, 115]) { const [a, b] = ends(sec, 'M'); assert.ok(a.z > b.z, String(sec)); }
+  // 120 row B runs 22←1 seen from the 107 end: seat 1 on the west (−x).
+  { const [a, b] = ends(120, 'B'); assert.ok(a.x < b.x); }
+  // 107 row A runs 1→17 seen from the floor: seat 1 on the east (+x).
+  const [a, b] = [find(CENTRE, 107, 'D', 1), find(CENTRE, 107, 'D', 17)];
+  assert.ok(a.x > b.x);
+});
+
+test('row letters match every section a ticketing map labels', () => {
+  const expect = {
+    103: ['A', 'S'], 111: ['A', 'S'], 114: ['A', 'S'], 116: ['A', 'S'], 124: ['A', 'S'],
+    203: ['A', 'K'], 214: ['A', 'K'], 216: ['A', 'K'], 219: ['A', 'K'], 230: ['A', 'K'], 201: ['A', 'K'],
+    206: ['A', 'M'], 211: ['A', 'M'], 221: ['A', 'M'], 228: ['A', 'M'], 209: ['A', 'J'], 224: ['A', 'J'],
+  };
+  for (const [sec, [first, last]] of Object.entries(expect)) {
+    const rows = COTAI_ROW_COUNTS.get(Number(sec)).map((r) => r.row);
+    assert.deepEqual([rows[0], rows.at(-1)], [first, last], sec);
+  }
+  for (const sec of [103, 111, 116, 124]) assert.ok(find(END, sec, 'Y', 1), `${sec} row Y`);
+});
+
+test('every section records its sources and the seat plan follows them', () => {
+  const keys = new Set(['PLAN', 'NBA', 'ROS', 'GH', 'BM', 'WM', 'SS', 'PK', 'CL', 'PC', 'SM']);
+  for (const [sec, src] of Object.entries(COTAI_SECTION_SOURCES)) {
+    for (const key of [...(src.rows ?? []), ...(src.seats ?? [])]) assert.ok(keys.has(key), `${sec} ${key}`);
+  }
+  assert.equal(cotaiArena.seatPlan, COTAI_SEAT_PLAN);
+  assert.equal(COTAI_SEAT_PLAN.status, 'estimated');
+  assert.ok(COTAI_SEAT_PLAN.note && COTAI_SEAT_PLAN.noteZh);
+  const searchable = new Set([...END, ...CENTRE].map((p) => String(p.sec)));
+  assert.deepEqual(Object.keys(COTAI_SEAT_PLAN.sections).sort(), [...searchable].sort());
+  const partial = Object.entries(COTAI_SEAT_PLAN.sections).filter(([, v]) => v === 'partial').map(([k]) => k);
+  assert.deepEqual(partial.sort(), ['101', '102', '107', '112', '115', '120', '125', '126']);
+  assert.equal(cotaiSectionConfidence(217), 'fan');
+  assert.equal(cotaiSectionConfidence(104), 'estimated');
 });

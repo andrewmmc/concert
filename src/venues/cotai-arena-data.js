@@ -35,15 +35,82 @@
 //            an end stage, the row-letter ranges at the ends of each block, the
 //            seat-1 end of each side block and the restricted-view sections
 //            follow the Cotai Ticketing maps.
+//   DERIVED — the telescopic / fixed row split from the published totals and
+//            the printed seat ranges (see COTAI_LOWER_SECTIONS).  One
+//            conflict: the Superstar 2025 map starts fixed 112 / 115 at row
+//            L, one row before the M that 12 rows × 16 seats implies; the
+//            arithmetic is used.
 //   ESTIMATED — T119 (its count is missing from the plan; 44, mirroring T121);
-//            the split of each ticket section into telescopic and fixed rows
-//            where no map shows it; seats per row (each section's total is
-//            spread over its rows in proportion to the row length); the
+//            seats per row except the rows pinned by tests (side blocks
+//            spread evenly, the rest in proportion to row length); the
 //            two-row layout of the VIP boxes; four wheelchair spaces in row Y
 //            of 103, 111, 116 and 124, which are extra to the plan totals; and
 //            the concert floor blocks, which no map gives seat counts for.
+//   Per-section confidence is in COTAI_SECTION_SOURCES below.
 
 export const COTAI_PUBLISHED_CAPACITY = 14000;
+
+// Seat-number verification (1 Nov 2026).  No per-seat source is public: Cotai
+// Ticketing allocates seats at purchase (no seat-selection map), its booking
+// engine sits behind a CAPTCHA, and resellers (Fantopia, Trip.com, Live
+// Nation) state "no seat selection".  What can be checked per section is what
+// the Cotai Ticketing seat maps print — row letters at the block edges, the
+// seat-1 end and, for a few blocks, a seat-number range — plus fan posts.
+// Source keys (all Cotai Ticketing maps under
+// https://assets.sandsresortsmacao.cn/cotaiticketing/<show>/…):
+//   PLAN — official Level 1 floor plan (section totals)
+//   NBA  — NBA China Games, 9 & 11 Oct 2026 (nba2026/MAPMain-Game_TC.jpg):
+//          every telescopic row out; 107 rows A–T with row A numbered 1→17,
+//          120 rows B–R with row B numbered 22←1, side blocks numbered 1–16
+//   ROS  — Return of Singer, 28 Nov 2026     GH — Grasshopper, 24–25 Oct 2026
+//   BM   — BABYMONSTER, 11–12 Sep 2026       WM — WM! GO!, 2 Aug 2025
+//   SS   — Superstar Wave Fever, 8 Feb 2025  PK — PP Krit, 29–30 Nov 2025
+//   CL   — Crowd Lu, 4–6 Dec 2026            PC — Pakho Chau, 7 Nov 2026
+//   SM   — Supper Moment, 21 Nov 2026
+//   FAN  — seat-view posts on twconcertview.com / aviewfrommyseat.com
+// `rows`: maps printing this section's row letters; `seats`: maps printing a
+// seat-number range (block width and seat-1 end); `fan`: posted seats.
+export const COTAI_SECTION_SOURCES = {
+  101: { rows: ['ROS', 'NBA'], seats: ['NBA', 'SS'] },
+  102: { rows: ['SS', 'ROS', 'BM'], seats: ['SS', 'NBA', 'BM'] },
+  103: { rows: ['WM', 'GH', 'NBA'] },
+  107: { rows: ['NBA', 'WM', 'GH'], seats: ['NBA'] },
+  111: { rows: ['WM', 'GH', 'NBA'] },
+  112: { rows: ['SS', 'BM', 'NBA'], seats: ['PK', 'NBA', 'BM'], fan: ['112-D-11'] },
+  113: { rows: ['ROS', 'PK', 'BM'] },
+  114: { rows: ['NBA', 'WM'] },
+  115: { rows: ['SS', 'NBA'], seats: ['SS', 'PK', 'BM', 'NBA'] },
+  116: { rows: ['WM', 'PK', 'BM', 'NBA'], fan: ['116-R-13'] },
+  120: { rows: ['NBA', 'WM', 'GH', 'PK'], seats: ['NBA'], fan: ['120-P-13'] },
+  124: { rows: ['WM', 'PK', 'BM', 'NBA'] },
+  125: { rows: ['SS', 'PK', 'BM'], seats: ['SS', 'PK', 'BM', 'NBA'], fan: ['125-J-7', '125-L-2', '125-O-16'] },
+  126: { rows: ['WM', 'NBA'], seats: ['NBA'] },
+  201: { rows: ['SS'] },
+  203: { rows: ['WM', 'GH', 'NBA'] },
+  206: { rows: ['WM', 'GH', 'NBA'] },
+  209: { rows: ['WM', 'GH', 'NBA'] },
+  211: { rows: ['WM', 'GH', 'NBA'] },
+  214: { rows: ['WM', 'GH', 'NBA'] },
+  216: { rows: ['SS'] },
+  217: { fan: ['217-E-6'] },
+  219: { rows: ['SS', 'PK', 'BM', 'ROS'] },
+  221: { rows: ['SS', 'PK', 'BM', 'ROS'] },
+  224: { rows: ['SS', 'PK', 'BM', 'ROS', 'NBA'], fan: ['224-G-5'] },
+  227: { fan: ['227-C'] },
+  228: { rows: ['SS', 'PK', 'BM', 'ROS'] },
+  230: { rows: ['SS', 'PK', 'BM', 'ROS'] },
+};
+
+/* Confidence of a section's seat numbers: 'seats' (a ticketing map prints
+   its row letters and seat-number range), 'rows' (row letters only),
+   'fan' (fan posts only) or 'estimated'. */
+export function cotaiSectionConfidence(id) {
+  const src = COTAI_SECTION_SOURCES[id];
+  if (src?.seats && src.rows) return 'seats';
+  if (src?.rows) return 'rows';
+  if (src?.fan) return 'fan';
+  return 'estimated';
+}
 
 // Letters run A–Z (I and O included: fans report row O), then doubled AA–SS
 // on the end-stage floor.
@@ -55,42 +122,48 @@ export function rowLetters(first, last) {
 // Lower bowl ticket sections.  A ticket section such as 112 combines the
 // telescopic block (T112, rows nearest the floor) with the fixed block (112)
 // behind it.  `side` indexes the octagon sides in src/venues/cotai-arena.js.
-// `tel` / `fixed` are [first row, last row, published seats].
+// `tel` / `fixed` are [first row, last row, published seats].  `even` marks
+// the straight blocks the maps draw as rectangles, whose seats are spread
+// evenly over their rows.  Telescopic depth follows the published totals:
+// T107 187 = 11 rows × 17 (NBA map: row A numbered 1–17) and T120 242 = 11 ×
+// 22 (row B numbered 1–22), so the ends telescope rows A–K; T112–T115 192 =
+// 12 × 16 (blocks numbered 1–16), so the west side telescopes rows A–L; T125
+// and T102 144 = 9 × 16, so the east side telescopes rows A–I.
 export const COTAI_LOWER_SECTIONS = [
-  // north end (120 end): telescopic A–I, fixed J–R
-  { id: 119, side: 0, tel: ['A', 'I', 44], fixed: ['J', 'R', 39], estimated: ['tel'] },
-  { id: 120, side: 0, tel: ['A', 'I', 242], fixed: ['J', 'R', 142] },
-  { id: 121, side: 0, tel: ['A', 'I', 44], fixed: ['J', 'R', 39] },
+  // north end (120 end): telescopic A–K, fixed L–R
+  { id: 119, side: 0, tel: ['A', 'K', 44], fixed: ['L', 'R', 39], estimated: ['tel'] },
+  { id: 120, side: 0, tel: ['A', 'K', 242], fixed: ['L', 'R', 142], even: true },
+  { id: 121, side: 0, tel: ['A', 'K', 44], fixed: ['L', 'R', 39] },
   // north-east corner
-  { id: 122, side: 1, tel: null, fixed: ['J', 'R', 32] },
-  { id: 123, side: 1, tel: ['A', 'I', 92], fixed: ['J', 'R', 95] },
+  { id: 122, side: 1, tel: null, fixed: ['L', 'R', 32] },
+  { id: 123, side: 1, tel: ['A', 'K', 92], fixed: ['L', 'R', 95] },
   // east side: telescopic A–I, fixed J–S (125 / 102 maps: J–S)
   { id: 124, side: 2, tel: ['A', 'I', 72], fixed: ['J', 'S', 209], wheelchair: 'start' },
-  { id: 125, side: 2, tel: ['A', 'I', 144], fixed: ['J', 'S', 162] },
-  { id: 126, side: 2, tel: ['A', 'I', 156], fixed: ['J', 'S', 141] },
-  { id: 101, side: 2, tel: ['A', 'I', 156], fixed: ['J', 'S', 141] },
-  { id: 102, side: 2, tel: ['A', 'I', 144], fixed: ['J', 'S', 162] },
+  { id: 125, side: 2, tel: ['A', 'I', 144], fixed: ['J', 'S', 162], even: true },
+  { id: 126, side: 2, tel: ['A', 'I', 156], fixed: ['J', 'S', 141], even: true },
+  { id: 101, side: 2, tel: ['A', 'I', 156], fixed: ['J', 'S', 141], even: true },
+  { id: 102, side: 2, tel: ['A', 'I', 144], fixed: ['J', 'S', 162], even: true },
   { id: 103, side: 2, tel: ['A', 'I', 89], fixed: ['J', 'S', 212], wheelchair: 'end' },
   // south-east corner
-  { id: 104, side: 3, tel: ['A', 'J', 92], fixed: ['K', 'T', 181] },
-  { id: 105, side: 3, tel: ['A', 'J', 90], fixed: ['K', 'T', 108] },
-  // south end (107 end, the end-stage end): telescopic A–J, fixed K–T
-  { id: 106, side: 4, tel: ['A', 'J', 74], fixed: ['K', 'T', 119] },
-  { id: 107, side: 4, tel: ['A', 'J', 187], fixed: ['K', 'T', 152] },
-  { id: 108, side: 4, tel: ['A', 'J', 75], fixed: ['K', 'T', 119] },
+  { id: 104, side: 3, tel: ['A', 'K', 92], fixed: ['L', 'T', 181] },
+  { id: 105, side: 3, tel: ['A', 'K', 90], fixed: ['L', 'T', 108] },
+  // south end (107 end, the end-stage end): telescopic A–K, fixed L–T
+  { id: 106, side: 4, tel: ['A', 'K', 74], fixed: ['L', 'T', 119] },
+  { id: 107, side: 4, tel: ['A', 'K', 187], fixed: ['L', 'T', 152], even: true },
+  { id: 108, side: 4, tel: ['A', 'K', 75], fixed: ['L', 'T', 119] },
   // south-west corner
-  { id: 109, side: 5, tel: ['A', 'J', 94], fixed: ['K', 'T', 108] },
-  { id: 110, side: 5, tel: ['A', 'J', 48], fixed: ['K', 'T', 181] },
-  // west side: telescopic A–K, fixed L–S (115 / 112 maps: L–S)
-  { id: 111, side: 6, tel: ['A', 'K', 126], fixed: ['L', 'S', 175], wheelchair: 'start' },
-  { id: 112, side: 6, tel: ['A', 'K', 192], fixed: ['L', 'S', 108] },
-  { id: 113, side: 6, tel: ['A', 'K', 192], fixed: ['L', 'S', 108] },
-  { id: 114, side: 6, tel: ['A', 'K', 192], fixed: ['L', 'S', 108] },
-  { id: 115, side: 6, tel: ['A', 'K', 192], fixed: ['L', 'S', 108] },
-  { id: 116, side: 6, tel: ['A', 'K', 108], fixed: ['L', 'S', 172], wheelchair: 'end' },
+  { id: 109, side: 5, tel: ['A', 'K', 94], fixed: ['L', 'T', 108] },
+  { id: 110, side: 5, tel: ['A', 'K', 48], fixed: ['L', 'T', 181] },
+  // west side: telescopic A–L, fixed M–S
+  { id: 111, side: 6, tel: ['A', 'L', 126], fixed: ['M', 'S', 175], wheelchair: 'start' },
+  { id: 112, side: 6, tel: ['A', 'L', 192], fixed: ['M', 'S', 108], even: true },
+  { id: 113, side: 6, tel: ['A', 'L', 192], fixed: ['M', 'S', 108], even: true },
+  { id: 114, side: 6, tel: ['A', 'L', 192], fixed: ['M', 'S', 108], even: true },
+  { id: 115, side: 6, tel: ['A', 'L', 192], fixed: ['M', 'S', 108], even: true },
+  { id: 116, side: 6, tel: ['A', 'L', 108], fixed: ['M', 'S', 172], wheelchair: 'end' },
   // north-west corner
-  { id: 117, side: 7, tel: ['A', 'I', 78], fixed: ['J', 'R', 114] },
-  { id: 118, side: 7, tel: ['A', 'I', 62], fixed: ['J', 'R', 73] },
+  { id: 117, side: 7, tel: ['A', 'K', 78], fixed: ['L', 'R', 114] },
+  { id: 118, side: 7, tel: ['A', 'K', 62], fixed: ['L', 'R', 73] },
 ];
 
 // VIP boxes (V…) on the plan, at the back of the lower bowl behind their
