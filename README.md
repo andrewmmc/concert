@@ -115,6 +115,16 @@ Legacy hash links such as `#/<venue>/<layout>` redirect to the matching Astro
 route, and retired portal URLs (`/guide/`, `/venues/<venue>/`, …) redirect into
 the viewer.
 
+### Seat links
+
+Add `section`, `row` and `seat` query parameters to a viewer route to open
+straight to that seat's stage view, for example
+`/viewer/hkc/center-stage/?section=40&row=21&seat=87`. Values use the same
+labels as the seat search and are case-insensitive. Selecting a seat keeps the
+address bar in sync, and the seat card's **Share** / **Copy link** button shares
+or copies the link. A seat that does not exist in the chosen layout opens the
+overview with a "linked seat not found" notice.
+
 ## Getting started
 
 ```bash

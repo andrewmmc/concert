@@ -52,7 +52,7 @@ const viewerLayouts = Object.fromEntries(venues.map((venue) => [
         const venue = viewerLayouts[venueId];
         if (!venue) return;
         const layoutId = parts[0] !== 'venue' && venue.layouts.includes(parts[1]) ? parts[1] : venue.defaultLayout;
-        location.replace(`/viewer/${venueId}/${layoutId}/`);
+        location.replace(`/viewer/${venueId}/${layoutId}/${location.search}`);
       })();
     </script>
   </head>
