@@ -23,6 +23,7 @@ import {
   ktsPlacements,
   ktsRoofHeight,
   ktsRoofOpacity,
+  ktsRoofPanelPose,
   ktsRoofRing,
   ktsRowHeight,
   ktsRowLabels,
@@ -232,6 +233,26 @@ test('fades the roof only for close-in cameras outside the bowl', () => {
   assert.ok(ktsRoofOpacity({ x: 140, y: 60, z: 0 }) === 1);
 });
 
+test('slides the two roof panels between meeting over the pitch and parking over the stands', () => {
+  const opening = ktsRoofRing(1);
+  for (const side of [-1, 1]) {
+    const closed = ktsRoofPanelPose(side, 0);
+    const open = ktsRoofPanelPose(side, 1);
+    assert.equal(Math.abs(closed.inner), 0);
+    assert.ok(Math.abs(closed.outer) > opening.b, 'closed panel laps the fixed roof');
+    assert.ok(Math.abs(open.inner) > opening.b, 'open panel clears the opening');
+    assert.ok(Math.abs(open.outer) < KTS_ROOF.base.b);
+    assert.equal(Math.abs(closed.tilt), 0);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const pose = ktsRoofPanelPose(side, t);
+      for (const z of [pose.inner, pose.outer]) {
+        const roof = ktsRoofHeight(0, z) ?? KTS_ROOF.crownY;
+        assert.ok(pose.y > roof - 0.5, `panel rides above the shell at openness ${t}`);
+      }
+    }
+  }
+});
+
 test('builds an open retractable roof over the pitch with an outward pearl shell', (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {
@@ -242,7 +263,8 @@ test('builds an open retractable roof over the pitch with an outward pearl shell
     else delete globalThis.document;
   });
   const scene = new THREE.Scene();
-  const { roofGroup } = kts.build({ scene });
+  const { roofGroup, setRoofOpen } = kts.build({ scene });
+  assert.equal(kts.retractableRoof, true);
   roofGroup.updateMatrixWorld(true);
   roofGroup.traverse((object) => {
     if (!object.geometry) return;
@@ -264,6 +286,17 @@ test('builds an open retractable roof over the pitch with an outward pearl shell
     const outward = normal.getX(i) * position.getX(i) + normal.getZ(i) * position.getZ(i);
     assert.ok(outward > 0 || normal.getY(i) > 0.9, `shell vertex ${i} faces outward`);
   }
+
+  setRoofOpen(false, { instant: true });
+  roofGroup.updateMatrixWorld(true);
+  assert.ok(hits(0, 0).length > 0, 'closed panels cover the pitch');
+  assert.ok(hits(0, 12).length > 0 && hits(0, -12).length > 0);
+  setRoofOpen(true);
+  roofGroup.updateMatrixWorld(true);
+  assert.ok(hits(0, 0).length > 0, 'opening animates rather than jumping');
+  setRoofOpen(true, { instant: true });
+  roofGroup.updateMatrixWorld(true);
+  assert.equal(hits(0, 0).length, 0);
 
   shell.onBeforeRender(null, scene, { position: new THREE.Vector3(30, 40, 34) });
   assert.ok(shell.material.opacity < 0.3);
@@ -352,8 +385,9 @@ test('sets the show stage in the south stage pocket with its rig aimed up the pi
 test('hangs the end videoboards under the main trusses, clear of the sightlines behind them', () => {
   const { w, h, x, y } = KTS_SHELL.screen;
   assert.deepEqual([w, h].map((v) => Math.round(v * 2.33)), [28, 13]);
-  assert.equal(x, KTS_ROOF.trussX);
-  assert.ok(y + h / 2 < ktsMainTrussChords(0).bottom, 'hangs below the main truss');
+  assert.ok(x < ktsRoofRing(1).a && x > KTS_ROOF.trussX - 2, 'hangs just inside the opening by the main truss');
+  assert.ok(y - h / 2 > ktsMainTrussChords(0).bottom, 'clear of the bottom chord');
+  assert.ok(y + h / 2 < KTS_ROOF.crownY, 'under the closed panels');
   const bottom = y - h / 2;
   const behind = ktsPlacements().filter((p) => p.sec >= 500 && Math.abs(p.x) > x && Math.abs(p.z) < w / 2);
   assert.ok(behind.length > 500);

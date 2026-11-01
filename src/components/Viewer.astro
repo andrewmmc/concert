@@ -118,6 +118,10 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
           <label class="switch"><input type="checkbox" data-setting="auto-rotate" /><span class="slider"></span></label></div>
         <div class="setting-row"><span data-en={text.roofLabel || t('roofStructure')} data-zh-hk={chineseText.roofLabel || translate(TRADITIONAL_CHINESE, 'roofStructure')}>{text.roofLabel || t('roofStructure')}</span>
           <label class="switch"><input type="checkbox" data-setting="roof" checked /><span class="slider"></span></label></div>
+        {'retractableRoof' in venue && venue.retractableRoof && (
+          <div class="setting-row"><span data-i18n="roofOpen">{t('roofOpen')}</span>
+            <label class="switch"><input type="checkbox" data-setting="roof-open" checked /><span class="slider"></span></label></div>
+        )}
         <div class="setting-row"><span data-i18n="sideLabels">{t('sideLabels')}</span>
           <label class="switch"><input type="checkbox" data-setting="labels" checked /><span class="slider"></span></label></div>
         {'showEffects' in venue && venue.showEffects && (

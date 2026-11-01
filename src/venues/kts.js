@@ -268,9 +268,9 @@ export const KTS_SHELL = {
   upperFasciaY: [9.25, 9.85],
   upperBaseY: 8.6,
   roofEdgeY: 17.6,
-  // Hung under the main trusses at the ends of the opening, high enough for
-  // the Level 5 rows behind each board to see under it.
-  screen: { w: 12, h: 5.4, x: KTS_ROOF.trussX, y: TRUSS_BOTTOM_Y - 0.3 - 2.7 },
+  // Hung from the main trusses just inside the ends of the opening, above
+  // the bottom chord so the Level 5 rows behind each board see under it.
+  screen: { w: 12, h: 5.4, x: KTS_ROOF.trussX - 1.2, y: TRUSS_BOTTOM_Y + 0.3 + 2.7 },
   // Show rigging hangs from the roof steelwork.
   rigY: KTS_ROOF.crownY - 0.7,
 };
@@ -525,6 +525,34 @@ export function ktsMainTrussChords(z) {
   return { top, bottom: mix(crownY - 0.7 - trussDepth, top - TRUSS_END_DEPTH, sweep) };
 }
 
+// Each sliding panel spans the opening north-south and covers half of it
+// east-west, lapping the fixed roof when closed.
+const PANEL_WIDTH = KTS_ROOF.opening.b + 0.5;
+const ROOF_TRAVEL_SECONDS = 4;
+
+function railY(z) {
+  const { opening, crownY, base } = KTS_ROOF;
+  const local = Math.abs(z) <= opening.b + 0.7 ? crownY : ktsRoofHeight(0, z) ?? base.y;
+  return local + 0.9;
+}
+
+// Centre height, z and tilt of the east (side 1) or west (side -1) panel for
+// an openness from 0 (closed, meeting over the centre line) to 1 (parked
+// over the stands).
+export function ktsRoofPanelPose(side, openness) {
+  const inner = side * mix(0, KTS_ROOF.opening.b + 0.2, openness);
+  const outer = inner + side * PANEL_WIDTH;
+  const yIn = railY(inner) + 0.25;
+  const yOut = railY(outer) + 0.25;
+  return {
+    z: (inner + outer) / 2,
+    y: (yIn + yOut) / 2,
+    tilt: side * Math.atan2(yIn - yOut, PANEL_WIDTH),
+    inner,
+    outer,
+  };
+}
+
 // North-south trusses along the long edges of the opening, deepest mid-span.
 function edgeTrussChords(x, z, t) {
   const top = underShell(x, z);
@@ -673,16 +701,10 @@ function addRoof(scene) {
   }
   group.add(createBoxInstances(lamps, new THREE.MeshBasicMaterial({ color: 0xfff4dc })));
 
-  // Rails on top of the east-west trusses, and the two panels parked open
-  // over the east and west stands.
-  const panelWidth = opening.b + 0.5;
-  const railY = (z) => {
-    const local = Math.abs(z) <= opening.b + 0.7 ? KTS_ROOF.crownY : ktsRoofHeight(0, z) ?? base.y;
-    return local + 0.9;
-  };
+  // Rails on top of the east-west trusses for the two sliding panels.
   const railMaterial = new THREE.MeshStandardMaterial({ color: 0xc4c8d4, roughness: 0.4, metalness: 0.5 });
   const rails = [];
-  const railEnd = opening.b + 0.2 + panelWidth + 0.6;
+  const railEnd = opening.b + 0.2 + PANEL_WIDTH + 0.6;
   for (const sx of [-1, 1]) {
     for (let i = 0; i <= 30; i++) {
       const z0 = mix(-railEnd, railEnd, i / 30);
@@ -708,23 +730,67 @@ function addRoof(scene) {
   const panelLength = 2 * trussX + 1.4;
   const seams = [];
   for (let x = -panelLength / 2 + 2.4; x < panelLength / 2; x += 2.4) {
-    seams.push(new THREE.Vector3(x, 0.36, -panelWidth / 2), new THREE.Vector3(x, 0.36, panelWidth / 2));
+    seams.push(new THREE.Vector3(x, 0.36, -PANEL_WIDTH / 2), new THREE.Vector3(x, 0.36, PANEL_WIDTH / 2));
   }
   const seamGeometry = new THREE.BufferGeometry().setFromPoints(seams);
-  for (const sz of [-1, 1]) {
-    const inner = sz * (opening.b + 0.2);
-    const outer = sz * (opening.b + 0.2 + panelWidth);
-    const yIn = railY(inner) + 0.25;
-    const yOut = railY(outer) + 0.25;
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(panelLength, 0.7, panelWidth), panelMaterial);
-    panel.position.set(0, (yIn + yOut) / 2, (inner + outer) / 2);
-    panel.rotation.x = sz * Math.atan2(yIn - yOut, panelWidth);
+  // Lit from below by the floodlights, so it reads light grey from the stands.
+  const panelUnderside = new THREE.MeshStandardMaterial({
+    color: 0xa3a7af, emissive: 0x5c6068, roughness: 0.85, transparent: true,
+  });
+  fades.push([panelUnderside, 1]);
+  // BoxGeometry face groups run +x, -x, +y, -y, +z, -z.
+  const panelFaces = [panelMaterial, panelMaterial, panelMaterial, panelUnderside, panelMaterial, panelMaterial];
+  const panels = [-1, 1].map((side) => {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(panelLength, 0.7, PANEL_WIDTH), panelFaces);
+    panel.name = `roof-panel-${side < 0 ? 'west' : 'east'}`;
     panel.add(new THREE.LineSegments(seamGeometry, seamMaterial));
+    // Perimeter seal skirts that close the gap down to the fixed roof.
+    const skirts = [
+      [panelLength, 1.4, 0.2, 0, side * (PANEL_WIDTH / 2 - 0.1)],
+      [0.2, 1.4, PANEL_WIDTH, panelLength / 2 - 0.1, 0],
+      [0.2, 1.4, PANEL_WIDTH, -panelLength / 2 + 0.1, 0],
+    ];
+    for (const [w, h, d, x, z] of skirts) {
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), panelMaterial);
+      skirt.position.set(x, -0.35 - h / 2 + 0.35, z);
+      panel.add(skirt);
+    }
     group.add(panel);
-  }
+    return { side, panel };
+  });
+
+  let openness = 1;
+  let target = 1;
+  let lastTime = null;
+  const pose = () => {
+    const eased = openness * openness * (3 - 2 * openness);
+    for (const { side, panel } of panels) {
+      const { z, y, tilt } = ktsRoofPanelPose(side, eased);
+      panel.position.set(0, y, z);
+      panel.rotation.x = tilt;
+    }
+  };
+  pose();
+  // The real roof takes about 30 minutes; the viewer plays it in seconds.
+  addFrameHook(group, () => {
+    const now = performance.now();
+    const dt = lastTime === null ? 0 : Math.min(0.1, (now - lastTime) / 1000);
+    lastTime = now;
+    if (openness === target) return;
+    const step = dt / ROOF_TRAVEL_SECONDS;
+    openness = target > openness ? Math.min(target, openness + step) : Math.max(target, openness - step);
+    pose();
+  });
+  const setOpen = (open, { instant = false } = {}) => {
+    target = open ? 1 : 0;
+    if (instant) {
+      openness = target;
+      pose();
+    }
+  };
 
   scene.add(group);
-  return group;
+  return { group, setOpen };
 }
 
 function planBox(scene, material, [left, top, right, bottom], y, height) {
@@ -818,6 +884,7 @@ export const kts = {
   dims: '47,459 bowl seats · 512 companion + 512 wheelchair positions · sections 101-110, 201-203, 212-240 and 501-539',
   roofLabel: 'Retractable roof structure',
   showEffects: true,
+  retractableRoof: true,
   defaultCamera: { position: [58, 56, 66], target: [0, 3, 0] },
   defaultLayout: 'stadium',
   layouts: [{ id: 'stadium', label: 'Stadium', zh: '主場館' }],
@@ -949,7 +1016,7 @@ export const kts = {
       scene.add(board);
     }
 
-    const roofGroup = addRoof(scene);
+    const { group: roofGroup, setOpen: setRoofOpen } = addRoof(scene);
 
     const houseLight = new THREE.HemisphereLight(0xf4f2ee, 0x26302a, 0.6);
     scene.add(houseLight);
@@ -1013,6 +1080,8 @@ export const kts = {
         : `${placement.tier} — Kai Tak Stadium`,
     });
 
-    return { placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, describe };
+    return {
+      placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, setRoofOpen, describe,
+    };
   },
 };
