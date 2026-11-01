@@ -10,6 +10,7 @@ import {
 } from '../scene.js';
 import {
   describeSeat,
+  describeSightline,
   describeStage,
   describeWheelchair,
   translate,
@@ -21,6 +22,7 @@ import {
   seatLinkPath,
   serializeSeatParams,
 } from '../lib/seat-link.js';
+import { createSightlineCache } from '../lib/sightlines.js';
 import { getVenue, resolveLayout, venues } from '../venues/index.js';
 import { getActiveLocale, initializeLocale } from './locale.js';
 
@@ -105,6 +107,9 @@ export function initializeViewer() {
   const seatActions = root.querySelector('[data-seat-actions]');
   const seatMain = root.querySelector('[data-seat-main]');
   const seatSub = root.querySelector('[data-seat-sub]');
+  const viewBadge = root.querySelector('[data-view-badge]');
+  const viewLabel = root.querySelector('[data-view-label]');
+  const viewDetail = root.querySelector('[data-view-detail]');
   const searchMessage = root.querySelector('[data-search-message]');
   const searchInputs = [...root.querySelectorAll('[data-search]')];
   const stageButton = root.querySelector('[data-action="stage-view"]');
@@ -117,6 +122,7 @@ export function initializeViewer() {
   const showInput = root.querySelector('[data-setting="show-effects"]');
   const crowdInput = root.querySelector('[data-setting="crowd"]');
   const roofOpenInput = root.querySelector('[data-setting="roof-open"]');
+  const obstructedInput = root.querySelector('[data-setting="obstructed"]');
   const lightstickRow = root.querySelector('[data-lightsticks]');
   const lightstickCustom = root.querySelector('[data-lightstick-custom]');
   const viewerPanel = root.querySelector('#viewer-controls');
@@ -142,6 +148,8 @@ export function initializeViewer() {
   let describe;
   let model;
   let crowd = null;
+  let sightlines;
+  let tintFrame = 0;
   let hoveredId = -1;
   let pinnedId = -1;
   let seatViewMode = null;
@@ -186,12 +194,47 @@ export function initializeViewer() {
     crowd.setFocus(pinnedId, view);
   }
 
+  const TINTS = { partial: new THREE.Color('#ff9418'), restricted: new THREE.Color('#e0262f') };
+  const CLEAR_TINT = new THREE.Color('#3b3f47');
+
   function baseColor(index) {
-    return new THREE.Color(
+    const color = new THREE.Color(
       baseColors[index * 3],
       baseColors[index * 3 + 1],
       baseColors[index * 3 + 2],
     );
+    if (!obstructedInput?.checked) return color;
+    const level = sightlines.get(index)?.level;
+    return TINTS[level] ? color.copy(TINTS[level]) : color.lerp(CLEAR_TINT, 0.85);
+  }
+
+  // Recolours every seat for the obstructed-view tint in ~12 ms slices,
+  // since assessing a large bowl's seats takes up to about a second.
+  function refreshSeatTints() {
+    cancelAnimationFrame(tintFrame);
+    let next = 0;
+    const slice = () => {
+      const until = performance.now() + 12;
+      while (next < placements.length && performance.now() < until) {
+        const end = Math.min(placements.length, next + 200);
+        for (; next < end; next++) {
+          if (next !== pinnedId && next !== hoveredId) seats.setColorAt(next, baseColor(next));
+        }
+      }
+      seats.instanceColor.needsUpdate = true;
+      if (next < placements.length) tintFrame = requestAnimationFrame(slice);
+    };
+    slice();
+  }
+
+  function showSightline(index) {
+    const view = sightlines.get(index);
+    viewBadge.hidden = !view;
+    if (!view) return;
+    const text = describeSightline(getActiveLocale(), view);
+    viewBadge.dataset.level = view.level;
+    viewLabel.textContent = text.label;
+    viewDetail.textContent = text.detail;
   }
 
   function restoreSeat(index) {
@@ -224,12 +267,14 @@ export function initializeViewer() {
     const info = describePlacement(placements[index]);
     seatMain.textContent = info.main;
     seatSub.textContent = info.sub;
+    showSightline(index);
     updateSheetPeek();
   }
 
   function clearSeatInfo() {
     seatMain.textContent = t('noSeatSelected');
     seatSub.textContent = t('selectSeatHint');
+    viewBadge.hidden = true;
     updateSheetPeek();
   }
 
@@ -383,6 +428,7 @@ export function initializeViewer() {
       setRoofOpen,
       describe,
     } = model);
+    sightlines = createSightlineCache(placements, venue.sightlines?.(layout.id));
     roofGroup.visible = roofInput.checked;
     if (setRoofOpen && roofOpenInput) setRoofOpen(roofOpenInput.checked, { instant: true });
     labelGroup.visible = labelsInput.checked;
@@ -631,6 +677,7 @@ export function initializeViewer() {
     if (event.target === lightstickCustom) saveLightstickTheme(applyLightstickTheme(lightstickCustom.value));
   });
   crowdInput?.addEventListener('change', syncCrowd);
+  obstructedInput?.addEventListener('change', refreshSeatTints);
   roofOpenInput?.addEventListener('change', () => {
     setRoofOpen?.(roofOpenInput.checked);
   });
@@ -683,6 +730,7 @@ export function initializeViewer() {
     if (!shouldDestroyViewer(event)) return;
     picking = false;
     cancelAnimationFrame(pickingFrame);
+    cancelAnimationFrame(tintFrame);
     engine.destroy();
     disposeGroup(modelGroup);
   });

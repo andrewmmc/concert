@@ -14,6 +14,7 @@ import {
   addGround, canvasTexture, ceilingFade, concreteTexture, createBoxInstances, createLightsticks, createMovingHeads,
   createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, labelTexture,
 } from '../scene.js';
+import { rigBoxes } from '../lib/sightlines.js';
 
 // Red-cushioned stacking chairs on the floor; charcoal tip-up riser seats.
 export const AWE_HALLS_SEAT_COLORS = { floor: '#b8262e', riser: '#3f424a' };
@@ -295,6 +296,27 @@ export function aweHallsFoh(layoutId = 'th8400') {
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: Math.min(x1 - x0, 8), d: Math.min(z1 - z0, 6) };
 }
 
+/* The FOH riser deck and the mixing desk on it. */
+export function aweHallsFohBoxes(layoutId = 'th8400') {
+  const foh = aweHallsFoh(layoutId);
+  return [
+    { x: foh.x, y: 0.3, z: foh.z, w: foh.w, h: 0.6, d: foh.d },
+    { x: foh.x, y: 1.05, z: foh.z - foh.d / 4, w: Math.min(foh.w - 1, 6), h: 0.9, d: 1.1 },
+  ];
+}
+
+/* Stage deck in metres: centre, size and the z of its two long edges. */
+export function aweHallsStage(layoutId = 'th8400') {
+  const definition = layoutDefinition(layoutId);
+  const project = projector(definition);
+  const [x0, y0, x1, y1] = definition.stage;
+  return {
+    x: project.x((x0 + x1) / 2), z: project.z((y0 + y1) / 2),
+    w: project.length(x1 - x0), d: project.length(y1 - y0),
+    front: project.z(y0), back: project.z(y1), top: 1.05,
+  };
+}
+
 /* Boxes for the Hall 10 scaffold riser: black decks stepping up to the back
    with white edge nosing, and silver handrails along the back and sides. */
 export function aweHallsRiserBoxes(layoutId = 'th8400') {
@@ -320,7 +342,9 @@ export function aweHallsRiserBoxes(layoutId = 'th8400') {
 }
 
 /* Concert rig: three trusses across the stage aimed out over the floor and
-   a delay truss over Block B with moving heads sweeping the crowd. */
+   a delay truss over Block B with moving heads sweeping the crowd, the LED
+   backdrop and portrait IMAG screens (facing +Z, towards the audience), and
+   the main PA and delay hangs. */
 export function aweHallsShowRig(layoutId = 'th8400') {
   const definition = layoutDefinition(layoutId);
   const project = projector(definition);
@@ -328,13 +352,20 @@ export function aweHallsShowRig(layoutId = 'th8400') {
   const half = project.length(sx1 - sx0) / 2 + 1.5;
   const cx = project.x((sx0 + sx1) / 2);
   const front = project.z(sy0), back = project.z(sy1);
-  const rig = { trusses: [], fixtures: [] };
+  const rig = { trusses: [], fixtures: [], screens: [], speakers: [] };
   for (const [z, y] of [[front + 0.6, 8.8], [(front + back) / 2, 9.2], [back + 1.2, 9.4]]) {
     hangTruss(rig, cx - half, z, cx + half, z, y, 2.4, (x) => [(x - cx) * 0.04, 1]);
   }
   const foh = aweHallsFoh(layoutId);
   const delayZ = foh.z - foh.d / 2 - 4;
   hangTruss(rig, cx - 18, delayZ, cx + 18, delayZ, 8.8, 4, (x) => [(x - cx) * 0.03, -1]);
+  const stage = aweHallsStage(layoutId);
+  rig.screens.push({ x: stage.x, y: stage.top + 3.3, z: stage.back + 0.6, w: stage.w - 2, h: 6, yaw: 0 });
+  for (const side of [-1, 1]) {
+    rig.screens.push({ x: stage.x + side * (stage.w / 2 + 3.6), y: 4.9, z: stage.front - 1, w: 4.2, h: 7.2, yaw: 0, imag: true });
+  }
+  for (const side of [-1, 1]) rig.speakers.push({ x: stage.x + side * (stage.w / 2 + 1.2), y: 6.6, z: stage.front + 0.6, w: 0.9, h: 4.4, d: 0.9 });
+  for (const side of [-1, 1]) rig.speakers.push({ x: stage.x + side * 10, y: 7.3, z: delayZ + 0.8, w: 0.8, h: 2.4, d: 0.8 });
   return rig;
 }
 
@@ -351,10 +382,23 @@ export function aweHallsCrowdPlan(layoutId = 'th8400') {
   };
 }
 
-function addStage(scene, definition, project) {
-  const [x0, y0, x1, y1] = definition.stage;
-  const w = project.length(x1 - x0), d = project.length(y1 - y0);
-  const x = project.x((x0 + x1) / 2), z = project.z((y0 + y1) / 2);
+// Sight-line model of the show set-up (see src/lib/sightlines.js), including
+// the FOH riser and mixing desk on the floor.
+export function aweHallsSightlines(layoutId = 'th8400') {
+  const rig = aweHallsShowRig(layoutId);
+  return {
+    stage: aweHallsStage(layoutId),
+    screens: rig.screens,
+    obstructions: [
+      ...rigBoxes(rig),
+      ...rig.speakers.map((box) => ({ kind: 'speaker', ...box })),
+      ...aweHallsFohBoxes(layoutId).map((box) => ({ kind: 'mixDesk', ...box })),
+    ],
+  };
+}
+
+function addStage(scene, definition, layoutId) {
+  const { x, z, w, d, front, back } = aweHallsStage(layoutId);
   const stage = new THREE.Mesh(
     new THREE.BoxGeometry(w, 1.05, d),
     new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.6 }),
@@ -366,7 +410,7 @@ function addStage(scene, definition, project) {
   const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.05, d + 0.1), trimMat);
   trim.position.set(x, 1.0, z);
   scene.add(trim);
-  return { stage, trimMat, x, z, w, d, front: project.z(y0), back: project.z(y1) };
+  return { stage, trimMat, x, z, w, d, front, back };
 }
 
 function addLabels(scene, placements, sections) {
@@ -414,6 +458,7 @@ export const aweHalls = {
   dims: 'VIVA end-stage seating in Halls 6, 8 & 10',
   roofLabel: 'Halls 8 & 10 roof structure',
   showEffects: true,
+  sightlines: aweHallsSightlines,
   defaultCamera: { position: [80, 125, 90], target: [0, 2, 10] },
   defaultLayout: 'th8400',
   layouts: [
@@ -474,7 +519,7 @@ export const aweHalls = {
     });
     scene.add(seats);
 
-    const stageInfo = addStage(scene, definition, project);
+    const stageInfo = addStage(scene, definition, layout);
     const { stage, trimMat } = stageInfo;
 
     /* silver crowd barrier across the pit and the FOH mix riser */
@@ -487,11 +532,7 @@ export const aweHalls = {
         { x: stageInfo.x, y: 1.1, z: pitZ, w: span, h: 0.08, d: 0.12 },
         { x: stageInfo.x, y: 0.55, z: pitZ - 0.25, w: span, h: 1.0, d: 0.04 },
       ], barrierMat));
-      const foh = aweHallsFoh(layout);
-      scene.add(createBoxInstances([
-        { x: foh.x, y: 0.3, z: foh.z, w: foh.w, h: 0.6, d: foh.d },
-        { x: foh.x, y: 1.05, z: foh.z - foh.d / 4, w: Math.min(foh.w - 1, 6), h: 0.9, d: 1.1 },
-      ], new THREE.MeshStandardMaterial({ color: 0x0f1012, roughness: 0.7 })));
+      scene.add(createBoxInstances(aweHallsFohBoxes(layout), new THREE.MeshStandardMaterial({ color: 0x0f1012, roughness: 0.7 })));
     }
 
     /* walls: black drapes to 8 m under a light-grey band, the partition
@@ -627,25 +668,17 @@ export const aweHalls = {
       const screenMat = new THREE.MeshBasicMaterial({ map: liveTex });
       const imagMat = new THREE.MeshBasicMaterial({ map: imagTex });
       const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
-      // Screens face +Z before rotation; the audience is towards +Z here.
-      const addScreen = (w, h, material, px, py, pz) => {
-        const screen = createScreen(w, h, material, panelMat);
-        screen.position.set(px, py, pz);
+      for (const { x: px, y: py, z: pz, w, h, yaw, imag } of rig.screens) {
+        const screen = createScreen(w, h, imag ? imagMat : screenMat, panelMat);
+        screen.position.set(px, py, pz); screen.rotation.y = yaw;
         showGroup.add(screen);
-      };
-      addScreen(stageInfo.w - 2, 6, screenMat, stageInfo.x, 1.05 + 3.3, stageInfo.back + 0.6);
-      for (const side of [-1, 1]) addScreen(4.2, 7.2, imagMat, stageInfo.x + side * (stageInfo.w / 2 + 3.6), 4.9, stageInfo.front - 1);
+      }
       showTick.push((t) => {
         screenMat.color.setScalar(0.8 + 0.2 * Math.sin(t * 2.1));
         imagMat.color.setScalar(0.85 + 0.15 * Math.sin(t * 1.3 + 1));
       });
 
-      const paMat = new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 });
-      const delay = rig.trusses[3];
-      showGroup.add(createBoxInstances([
-        ...[-1, 1].map((side) => ({ x: stageInfo.x + side * (stageInfo.w / 2 + 1.2), y: 6.6, z: stageInfo.front + 0.6, w: 0.9, h: 4.4, d: 0.9 })),
-        ...[-1, 1].map((side) => ({ x: stageInfo.x + side * 10, y: 7.3, z: delay.z0 + 0.8, w: 0.8, h: 2.4, d: 0.8 })),
-      ], paMat));
+      showGroup.add(createBoxInstances(rig.speakers, new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 })));
 
       const trimColor = new THREE.Color();
       showTick.push((t) => {

@@ -13,8 +13,9 @@
 import * as THREE from 'three';
 import {
   addGround, addOutline, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
-  createScreenCube, createSeatInstances, createTrusses, driveShow, hangTruss, makeRingR, ringStripGeo,
+  createSeatInstances, createTrusses, driveShow, hangTruss, makeRingR, ringStripGeo,
 } from '../scene.js';
+import { rigBoxes } from '../lib/sightlines.js';
 
 const DEG = Math.PI / 180;
 // Ten aisles per gate colour, 9° apart in the radial upper tier; each
@@ -539,17 +540,26 @@ export const SPONSOR_BOARDS = [
   { zh: '維港電訊', en: 'HARBOURTEL' },
 ];
 
-// Concert lighting rig: trusses hung over the stage with moving-head
-// fixtures along them.  Each fixture aims away from the stage (dirX/dirZ)
-// towards the audience it washes.
+const CENTRE_STAGE = { w: 16, d: 12, z: 0 };
+const STAGE_TOP = 1.2;
+
+// Concert rig: trusses hung over the stage with moving-head fixtures along
+// them, each aimed away from the stage (dirX/dirZ) towards the audience it
+// washes; LED screens ({ x, y, z, w, h, yaw }, facing +Z before the yaw) and
+// flown PA hangs ({ x, y, z, w, h, d }).
 export function hkcShowRig(layout = 'center-stage') {
-  const rig = { trusses: [], fixtures: [] };
+  const rig = { trusses: [], fixtures: [], screens: [], speakers: [] };
   const addTruss = (...args) => hangTruss(rig, ...args);
   if (layout === 'end-stage') {
     const { w, d, z } = END_STAGE_STAGE;
     const hx = w / 2 + 1, y = 12;
     for (const tz of [z - d / 2 + 1.5, z, z + d / 2 + 1.5]) {
       addTruss(-hx, tz, hx, tz, y, 2.6, (x) => [x / hx * 0.6, 1]);
+    }
+    rig.screens.push({ x: 0, y: STAGE_TOP + 0.12 + 3.6, z: z - d / 2 + 0.4, w: w - 2, h: 7, yaw: 0 });
+    for (const sx of [-1, 1]) {
+      rig.screens.push({ x: sx * (w / 2 + 3.2), y: 7.5, z: z + 1, w: 4.5, h: 6.5, yaw: 0 });
+      rig.speakers.push({ x: sx * (w / 2 + 1.2), y: 8.5, z: z + d / 2 - 0.6, w: 1, h: 5, d: 1 });
     }
   } else {
     const hx = 11, hz = 9, y = 14;
@@ -558,6 +568,14 @@ export function hkcShowRig(layout = 'center-stage') {
     addTruss(hx, -hz, hx, hz, y, 3, outward, true);
     addTruss(hx, hz, -hx, hz, y, 3, outward, true);
     addTruss(-hx, hz, -hx, -hz, y, 3, outward, true);
+    // Four-sided screen cube over the stage and a PA hang at each corner.
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2;
+      rig.screens.push({ x: Math.sin(a) * 4, y: 18.5, z: Math.cos(a) * 4, w: 8, h: 4.5, yaw: a });
+    }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      rig.speakers.push({ x: sx * (hx - 1), y: 11.2, z: sz * (hz - 1), w: 1, h: 4.6, d: 1 });
+    }
   }
   return rig;
 }
@@ -572,6 +590,17 @@ export function hkcCrowdPlan(layoutId = 'center-stage') {
   return { scale: 1, seatY: 0.34, seed: 1972, performer };
 }
 
+// Sight-line model of the show set-up (see src/lib/sightlines.js).
+export function hkcSightlines(layout = 'center-stage') {
+  const rig = hkcShowRig(layout);
+  const stage = layout === 'end-stage' ? END_STAGE_STAGE : CENTRE_STAGE;
+  return {
+    stage: { x: 0, z: stage.z, w: stage.w, d: stage.d, top: STAGE_TOP },
+    screens: rig.screens,
+    obstructions: [...rigBoxes(rig), ...rig.speakers.map((box) => ({ kind: 'speaker', ...box }))],
+  };
+}
+
 export const hkc = {
   id: 'hkc',
   name: 'Hong Kong Coliseum',
@@ -580,6 +609,7 @@ export const hkc = {
   dims: 'Arena 40 m × 40 m · ceiling 23 m · inverted-pyramid roof 41 m',
   planUrl: 'https://www.lcsd.gov.hk/en/hkc/common/form/hkc_center_stage.pdf',
   showEffects: true,
+  sightlines: hkcSightlines,
   defaultLayout: 'center-stage',
   layouts: [
     {
@@ -814,7 +844,7 @@ export const hkc = {
        Red Gate end (-Z), its front facing +Z */
     const STAGE = endStage
       ? { ...END_STAGE_STAGE, title: 'END STAGE', zh: '三面台', arrow: '正面 ↓', front: 1 }
-      : { w: 16, d: 12, z: 0, title: 'CENTRE STAGE', zh: '中央舞台', arrow: '正面 →', front: 1 };
+      : { ...CENTRE_STAGE, title: 'CENTRE STAGE', zh: '中央舞台', arrow: '正面 →', front: 1 };
     const stageGroup = new THREE.Group();
     const stage = new THREE.Mesh(new THREE.BoxGeometry(STAGE.w, 1.2, STAGE.d),
       new THREE.MeshStandardMaterial({ color: 0x2a3242, roughness: 0.6 }));
@@ -1072,20 +1102,12 @@ export const hkc = {
       const showTex = new THREE.CanvasTexture(c); showTex.colorSpace = THREE.SRGBColorSpace;
       const screenMat = new THREE.MeshBasicMaterial({ map: showTex });
       const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
-      const addScreen = (w, h, px, py, pz, rotY) => {
+      for (const { x: px, y: py, z: pz, w, h, yaw } of rig.screens) {
         const screen = createScreen(w, h, screenMat, panelMat);
-        screen.position.set(px, py, pz); screen.rotation.y = rotY;
+        screen.position.set(px, py, pz); screen.rotation.y = yaw;
         showGroup.add(screen);
-      };
-      if (endStage) {
-        const { w, d, z } = END_STAGE_STAGE;
-        addScreen(w - 2, 7, 0, 1.32 + 3.6, z - d / 2 + 0.4, 0);
-        for (const sx of [-1, 1]) addScreen(4.5, 6.5, sx * (w / 2 + 3.2), 7.5, z + 1, 0);
-      } else {
-        const cube = createScreenCube(8, 4.5, screenMat, panelMat);
-        cube.position.y = 18.5;
-        showGroup.add(cube);
       }
+      showGroup.add(createBoxInstances(rig.speakers, new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 })));
       showTick.push((t) => screenMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
 
       /* light-sticks and phone torches across the audience */

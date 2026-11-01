@@ -13,6 +13,7 @@ import {
   addGround, addOutline, canvasTexture, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads,
   createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, hashUnit, labelTexture, mosaicColor,
 } from '../scene.js';
+import { rigBoxes } from '../lib/sightlines.js';
 
 export const KTA_OMITTED_ROWS = ['I', 'O', 'U', 'W'];
 
@@ -347,9 +348,10 @@ export function ktaCrowdPlan() {
 }
 
 // Concert rig: three trusses across the stage aimed back over the floor and
-// two along the runway aimed at the side stands.
+// two along the runway aimed at the side stands, the LED backdrop and side
+// screens facing the floor, and a PA hang off each front corner of the stage.
 export function ktaShowRig() {
-  const rig = { trusses: [], fixtures: [] };
+  const rig = { trusses: [], fixtures: [], screens: [], speakers: [] };
   const z0 = KTA_STAGE.z - KTA_STAGE.d / 2 + 1, z1 = KTA_STAGE.z + KTA_STAGE.d / 2 - 1;
   const half = (z1 - z0) / 2;
   for (const x of [KTA_STAGE.x - KTA_STAGE.w / 2 + 1, KTA_STAGE.x, KTA_STAGE.x + KTA_STAGE.w / 2 - 1]) {
@@ -359,7 +361,23 @@ export function ktaShowRig() {
   for (const side of [-1, 1]) {
     hangTruss(rig, runwayStart, KTA_RUNWAY.z + side * 5, runwayEnd, KTA_RUNWAY.z + side * 5, 11, 4, () => [0, side]);
   }
+  const yaw = -Math.PI / 2;
+  rig.screens.push({ x: KTA_STAGE.x + KTA_STAGE.w / 2 - 0.4, y: STAGE_TOP + 4.4, z: KTA_STAGE.z, w: KTA_STAGE.d - 6, h: 8.5, yaw });
+  for (const side of [-1, 1]) {
+    rig.screens.push({ x: KTA_STAGE.x + 1.5, y: 7, z: KTA_STAGE.z + side * (KTA_STAGE.d / 2 + 2.2), w: 5.5, h: 8, yaw });
+    rig.speakers.push({ x: KTA_STAGE.x - KTA_STAGE.w / 2 + 0.6, y: 9, z: KTA_STAGE.z + side * (KTA_STAGE.d / 2 + 1.2), w: 1, h: 5.2, d: 1 });
+  }
   return rig;
+}
+
+// Sight-line model of the show set-up (see src/lib/sightlines.js).
+export function ktaSightlines() {
+  const rig = ktaShowRig();
+  return {
+    stage: { x: KTA_STAGE.x, z: KTA_STAGE.z, w: KTA_STAGE.w, d: KTA_STAGE.d, top: STAGE_TOP },
+    screens: rig.screens,
+    obstructions: [...rigBoxes(rig), ...rig.speakers.map((box) => ({ kind: 'speaker', ...box }))],
+  };
 }
 
 // One concrete tread per stand row under its seats (stepped corners included),
@@ -493,6 +511,7 @@ export const kta = {
   dims: `Blocks 102-113, 207-208 and arena-floor Blocks A-J · ${ktaSeatTotal().toLocaleString()} modelled seats`,
   roofLabel: 'Arena roof structure',
   showEffects: true,
+  sightlines: ktaSightlines,
   defaultCamera: { position: [26, 64, 80], target: [-2, 3, 0] },
   defaultLayout: 'end-stage',
   layouts: [{ id: 'end-stage', label: 'End Stage', zh: '正面舞台' }],
@@ -788,13 +807,12 @@ export const kta = {
       });
       const screenMat = new THREE.MeshBasicMaterial({ map: liveTex });
       const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
-      const addScreen = (w, h, px, py, pz) => {
+      for (const { x: px, y: py, z: pz, w, h, yaw } of rig.screens) {
         const screen = createScreen(w, h, screenMat, panelMat);
-        screen.position.set(px, py, pz); screen.rotation.y = -Math.PI / 2;
+        screen.position.set(px, py, pz); screen.rotation.y = yaw;
         showGroup.add(screen);
-      };
-      addScreen(KTA_STAGE.d - 6, 8.5, KTA_STAGE.x + KTA_STAGE.w / 2 - 0.4, STAGE_TOP + 4.4, KTA_STAGE.z);
-      for (const side of [-1, 1]) addScreen(5.5, 8, KTA_STAGE.x + 1.5, 7, KTA_STAGE.z + side * (KTA_STAGE.d / 2 + 2.2));
+      }
+      showGroup.add(createBoxInstances(rig.speakers, new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 })));
       showTick.push((t) => screenMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
 
       const chase = new THREE.Color();

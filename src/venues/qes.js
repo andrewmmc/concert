@@ -25,8 +25,9 @@
 import * as THREE from 'three';
 import {
   addGround, canvasTexture, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
-  createScreenCube, createSeatInstances, createTrusses, driveShow, hangTruss, hashUnit, labelTexture, mosaicColor,
+  createSeatInstances, createTrusses, driveShow, hangTruss, hashUnit, labelTexture, mosaicColor,
 } from '../scene.js';
+import { rigBoxes } from '../lib/sightlines.js';
 
 const QES_LABEL = {
   font: '800 70px system-ui',
@@ -500,11 +501,29 @@ const STAGE_SIZE = {
 };
 const WEST_STAGE_X = toX(250);
 
+/* Stage deck of a layout: the west end stage, the boxing ring or the
+   centre stage. */
+export function qesStage(layoutId) {
+  const layout = qesLayout(layoutId);
+  const kind = layout.stage === 'west' ? 'west' : layout.stage === 'ring' ? 'ring' : 'center';
+  return { kind, x: kind === 'west' ? WEST_STAGE_X : 0, ...STAGE_SIZE[kind], height: kind === 'ring' ? 1.0 : 1.2 };
+}
+
+/* The house speaker clusters hung from the ceiling: one over the arena
+   centre and one over the end away from the stage. */
+export function qesSpeakerClusters(layoutId) {
+  const endX = qesLayout(layoutId).stage === 'west' ? -11 : 11;
+  return [{ x: 0, y: 12.6, z: 0, w: 1.8, h: 2.2, d: 1.8 }, { x: endX, y: 12.9, z: 0, w: 1.4, h: 1.8, d: 3.2 }];
+}
+
 /* Concert rig: trusses over the end stage aimed down the arena, or a square
-   truss round the centre stage / ring aimed out at all four stands. */
+   truss round the centre stage / ring aimed out at all four stands; LED
+   screens (IMAG beside the end stage plus a backdrop once the west stand is
+   closed, or a cube over the centre stage / ring) and the end-stage PA. */
 export function qesShowRig(layoutId) {
   const layout = qesLayout(layoutId);
-  const rig = { trusses: [], fixtures: [] };
+  const stage = qesStage(layoutId);
+  const rig = { trusses: [], fixtures: [], screens: [], speakers: [] };
   if (layout.stage === 'west') {
     const half = STAGE_SIZE.west.d / 2 + 0.5;
     const aim = (_x, z) => [1, -z * 0.05];
@@ -522,6 +541,22 @@ export function qesShowRig(layoutId) {
       const [x1, z1] = corners[(i + 1) % 4];
       hangTruss(rig, x0, z0, x1, z1, 12.2, 2.4, (x, z) => [x, z], true);
     });
+  }
+  if (stage.kind === 'west') {
+    const yaw = Math.PI / 2;
+    if (layout.closedStands.includes(4) && layout.closedStands.includes(5)) {
+      rig.screens.push({ x: stage.x - stage.w / 2 - 0.4, y: stage.height + 3.4, z: 0, w: 13, h: 6.2, yaw });
+    }
+    for (const side of [-1, 1]) {
+      rig.screens.push({ x: stage.x + 3.2, y: 9.2, z: side * 5.4, w: 4.2, h: 2.4, yaw });
+      rig.speakers.push({ x: stage.x + 1.6, y: 9.0, z: side * 7.8, w: 0.8, h: 3.6, d: 0.8 });
+    }
+  } else {
+    const w = stage.kind === 'ring' ? 4 : 5;
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2;
+      rig.screens.push({ x: Math.sin(a) * w / 2, y: 9.6, z: Math.cos(a) * w / 2, w, h: 2.6, yaw: a });
+    }
   }
   return rig;
 }
@@ -552,6 +587,21 @@ export function qesCrowdPlan(layoutId) {
   const exclude = (p) => platforms.some((s) => Math.abs(p.x - s.x) < s.w / 2 + 0.25
     && Math.abs(p.z - s.z) < s.d / 2 + 0.25 && Math.abs(p.y - s.y) < 1);
   return { scale: 1 / 1.1, seatY: 0.29, seed: 1980, exclude, performer };
+}
+
+// Sight-line model of the show set-up (see src/lib/sightlines.js), with the
+// house speaker clusters overhead.
+export function qesSightlines(layoutId) {
+  const rig = qesShowRig(layoutId);
+  const stage = qesStage(layoutId);
+  return {
+    stage: { x: stage.x, z: 0, w: stage.w, d: stage.d, top: stage.height },
+    screens: rig.screens,
+    obstructions: [
+      ...rigBoxes(rig),
+      ...[...rig.speakers, ...qesSpeakerClusters(layoutId)].map((box) => ({ kind: 'speaker', ...box })),
+    ],
+  };
 }
 
 function signTexture(text) {
@@ -607,10 +657,7 @@ function floorTexture() {
 }
 
 function addStage(scene, layout) {
-  const kind = layout.stage === 'west' ? 'west' : layout.stage === 'ring' ? 'ring' : 'center';
-  const { w, d } = STAGE_SIZE[kind];
-  const x = kind === 'west' ? WEST_STAGE_X : 0;
-  const height = kind === 'ring' ? 1.0 : 1.2;
+  const { kind, w, d, x, height } = qesStage(layout.id);
   const stage = new THREE.Mesh(new THREE.BoxGeometry(w, height, d),
     new THREE.MeshStandardMaterial({ color: kind === 'ring' ? 0x2a4d8f : 0x16181c, roughness: 0.6 }));
   stage.position.set(x, height / 2, 0);
@@ -649,6 +696,7 @@ export const qes = {
   dims: 'Arena stands over three levels (3/F ground · 4/F · 5/F) around a central floor',
   roofLabel: 'Ceiling and lighting bridges',
   showEffects: true,
+  sightlines: qesSightlines,
   defaultCamera: { position: [30, 66, 50], target: [0, 2, 0] },
   defaultLayout: 'end-stage',
   layouts: QES_LAYOUTS.map((l) => ({ id: l.id, label: l.label, zh: l.zh })),
@@ -780,8 +828,7 @@ export const qes = {
       for (const z of [-15.5, 15.5]) {
         for (let x = hall.west + 4; x < hall.east - 3; x += 4.5) lamps.push({ x, y: deckY - 0.1, z, w: 0.5, h: 0.08, d: 0.5 });
       }
-      const endX = layout.stage === 'west' ? -11 : 11;
-      clusters.push({ x: 0, y: 12.6, z: 0, w: 1.8, h: 2.2, d: 1.8 }, { x: endX, y: 12.9, z: 0, w: 1.4, h: 1.8, d: 3.2 });
+      clusters.push(...qesSpeakerClusters(layout.id));
       const bridgeMesh = createBoxInstances(bridges, fading(new THREE.MeshStandardMaterial({ color: 0x3a3e45, roughness: 0.6, metalness: 0.5 })));
       const lampMesh = createBoxInstances(lamps, fading(new THREE.MeshBasicMaterial({ color: 0xfff1d6 })));
       const clusterMesh = createBoxInstances(clusters, fading(new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 })));
@@ -845,23 +892,12 @@ export const qes = {
       });
       const screenMat = new THREE.MeshBasicMaterial({ map: liveTex });
       const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
-      const paMat = new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 });
-      if (stageInfo.kind === 'west') {
-        const addScreen = (w, h, px, py, pz) => {
-          const screen = createScreen(w, h, screenMat, panelMat);
-          screen.position.set(px, py, pz); screen.rotation.y = Math.PI / 2;
-          showGroup.add(screen);
-        };
-        if (closed.has(4) && closed.has(5)) addScreen(13, 6.2, stageInfo.x - stageInfo.w / 2 - 0.4, stageInfo.height + 3.4, 0);
-        for (const side of [-1, 1]) addScreen(4.2, 2.4, stageInfo.x + 3.2, 9.2, side * 5.4);
-        showGroup.add(createBoxInstances([-1, 1].map((side) => ({
-          x: stageInfo.x + 1.6, y: 9.0, z: side * 7.8, w: 0.8, h: 3.6, d: 0.8,
-        })), paMat));
-      } else {
-        const cube = createScreenCube(stageInfo.kind === 'ring' ? 4 : 5, 2.6, screenMat, panelMat);
-        cube.position.y = 9.6;
-        showGroup.add(cube);
+      for (const { x: px, y: py, z: pz, w, h, yaw } of rig.screens) {
+        const screen = createScreen(w, h, screenMat, panelMat);
+        screen.position.set(px, py, pz); screen.rotation.y = yaw;
+        showGroup.add(screen);
       }
+      showGroup.add(createBoxInstances(rig.speakers, new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 })));
       showTick.push((t) => screenMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 2.1)));
 
       const trimColor = new THREE.Color();

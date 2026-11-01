@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as sceneHelpers from '../src/scene.js';
 import * as i18n from '../src/lib/i18n.js';
 import * as seatLink from '../src/lib/seat-link.js';
+import * as sightlines from '../src/lib/sightlines.js';
 
 // Evaluate the controller with its imports supplied by the fixture, so these
 // event-driven tests exercise the real handlers without a browser or WebGL.
@@ -50,7 +51,7 @@ function element() {
 
 // `phone` is false (desktop), true (portrait bottom sheet) or 'landscape'
 // (touch landscape drawer, which matches only the compact-layout query).
-function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '', search = '', navigator = {}, localStorage } = {}) {
+function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '', search = '', navigator = {}, localStorage, sightlines: venueSightlines } = {}) {
   const elements = new Map();
   const query = (selector) => {
     if (!elements.has(selector)) elements.set(selector, element());
@@ -75,7 +76,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '',
     describe: (seat) => ({ main: `Seat ${seat.seat}`, sub: 'Floor' }),
   };
   model.stage.position.y = 0.6;
-  const venue = { id: 'hkc', build: () => model };
+  const venue = { id: 'hkc', build: () => model, sightlines: venueSightlines };
   const camera = new THREE.PerspectiveCamera();
   const controls = new OrbitControls(camera);
   controls.maxPolarAngle = Math.PI * 0.495;
@@ -108,7 +109,7 @@ function viewerFixture({ phone = false, showGroup, setRoofOpen, safeBottom = '',
     },
   };
   runInNewContext(source + '\ninitializeViewer();', {
-    ...sceneHelpers, ...i18n, ...seatLink,
+    ...sceneHelpers, ...i18n, ...seatLink, ...sightlines, performance,
     createScene: () => engine,
     initializeLocale() {}, getActiveLocale: () => i18n.ENGLISH, localStorage,
     getVenue: () => venue, resolveLayout: () => ({ id: 'center-stage' }), venues: [venue],
@@ -399,6 +400,48 @@ test('a blocked clipboard points people to the address bar', async () => {
   await settle();
   assert.equal(viewer.query('[data-toast]').textContent, i18n.translate(i18n.ENGLISH, 'seatLinkCopyFailed'));
   assert.equal(viewer.location.search, '?section=40&row=1&seat=2');
+});
+
+// A speaker box right in front of seat 0 hides the stage from it but not
+// from seat 1 beside it.
+const blockedSeatSightlines = () => ({
+  stage: { x: 0, z: 0, w: 10, d: 6, top: 1.2 },
+  screens: [],
+  obstructions: [{ kind: 'speaker', x: 10, y: 2, z: 99, w: 0.8, h: 10, d: 0.4 }],
+});
+
+test('selecting a seat shows its obstructed-view badge', () => {
+  const viewer = viewerFixture({ sightlines: blockedSeatSightlines });
+  const badge = viewer.query('[data-view-badge]');
+  viewer.search(0);
+  assert.equal(badge.hidden, false);
+  assert.equal(badge.dataset.level, 'restricted');
+  assert.equal(viewer.query('[data-view-label]').textContent, 'Restricted view: speaker stack');
+  assert.equal(viewer.query('[data-view-detail]').textContent, 'stage 100% hidden · Show set-up, effects on');
+  viewer.search(1);
+  assert.equal(badge.dataset.level, 'clear');
+  viewer.query('[data-action="clear"]').emit('click');
+  assert.equal(badge.hidden, true);
+});
+
+test('venues without a sight-line model show no badge', () => {
+  const viewer = viewerFixture();
+  viewer.search(0);
+  assert.equal(viewer.query('[data-view-badge]').hidden, true);
+});
+
+test('the obstructed-view switch tints affected seats and greys out clear ones', () => {
+  const viewer = viewerFixture({ sightlines: blockedSeatSightlines });
+  const input = viewer.query('[data-setting="obstructed"]');
+  const base = (index) => new THREE.Color().fromArray(viewer.model.baseColors, index * 3);
+  input.checked = true;
+  input.emit('change');
+  assertColor(viewer.color(0), new THREE.Color('#e0262f'));
+  assertColor(viewer.color(1), base(1).lerp(new THREE.Color('#3b3f47'), 0.85));
+  input.checked = false;
+  input.emit('change');
+  assertColor(viewer.color(0), base(0));
+  assertColor(viewer.color(1), base(1));
 });
 
 function memoryStorage(entries = {}) {
