@@ -92,7 +92,7 @@ const planUrl = 'planUrl' in layout ? layout.planUrl : venue.planUrl;
       <div class="search-block">
         <div class="search-label" data-i18n="findSeat">{t('findSeat')}</div>
         <div class="fields">
-          <input data-search="section" type="text" placeholder={t('sectionShort')} data-i18n-placeholder="sectionShort" maxlength="3" autocapitalize="characters" autocomplete="off" aria-label={t('section')} data-i18n-aria-label="section" />
+          <input data-search="section" type="text" placeholder={t('sectionShort')} data-i18n-placeholder="sectionShort" maxlength="5" autocapitalize="characters" autocomplete="off" aria-label={t('section')} data-i18n-aria-label="section" />
           <input data-search="row" type="text" placeholder={t('row')} data-i18n-placeholder="row" maxlength="3" autocapitalize="characters" autocomplete="off" aria-label={t('row')} data-i18n-aria-label="row" />
           <input data-search="seat" type="text" inputmode="numeric" placeholder={t('seat')} data-i18n-placeholder="seat" maxlength="4" autocomplete="off" enterkeyhint="go" aria-label={t('seat')} data-i18n-aria-label="seat" />
           <button class="search-go" type="button" data-action="search" aria-label={t('goToSeat')} data-i18n-aria-label="goToSeat">→</button>

@@ -125,6 +125,7 @@ test('JSON-LD describes the site and each venue as an EventVenue', () => {
     const page = graph.find((node) => node['@type'] === 'WebPage');
     assert.equal(place.name, venue.name);
     assert.equal(place.address.addressCountry, venue.region?.country ?? 'HK');
+    assert.equal(place.address.addressLocality, venue.region?.name ?? 'Hong Kong');
     assert.equal(page.about['@id'], place['@id']);
     assert.equal(page.breadcrumb.itemListElement.at(-1).item, page.url);
   }

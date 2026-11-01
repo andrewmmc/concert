@@ -216,6 +216,13 @@ const zhVenueText = {
     roofLabel: '上蓋桁架及中央大屏幕',
     sides: ['深紅座椅', '酒紅座椅', '場地座椅', '輪椅席位'],
   },
+  'cotai-arena': {
+    name: '威尼斯人綜藝館',
+    subtitle: '澳門威尼斯人（前稱金光綜藝館）· 正面舞台及四面台演唱會座位配置',
+    dims: '下層 101–126 區（設伸縮座椅）、貴賓席及上層 201–232 區，圍繞 26 米 × 61 米場地 · 最多 14,000 人',
+    roofLabel: '天花鋼架及吊掛系統',
+    sides: ['深藍色座椅', '貴賓席座椅', '場地座椅', '輪椅席位', 'LED 環形燈帶'],
+  },
 };
 
 const zhLayoutText = {
@@ -233,6 +240,8 @@ const zhLayoutText = {
     name: '6、8 及 10 號展館 · 正面舞台',
     dims: '8 號展館地面 A–C 區及 10 號展館梯級 C–D 區',
   },
+  'cotai-arena:end-stage': { name: '正面舞台' },
+  'cotai-arena:centre-stage': { name: '四面台' },
   'awe-halls:th5600': {
     name: '8 及 10 號展館 · 正面舞台',
     dims: '8 號展館地面 A–B 區及 10 號展館梯級 C–D 區',
@@ -260,6 +269,11 @@ const zhKnownText = {
   'Hall 8 floor': '8 號展館地面座位',
   'Hall 10 riser': '10 號展館梯級座位',
   'Seating': '座位區',
+  'Upper Bowl': '上層看台',
+  'VIP Box': '貴賓席',
+  'VIP seats': '貴賓席座位',
+  'Telescopic seats': '伸縮座椅',
+  'Fixed seats': '固定座位',
   'North Stand 北看台': '北看台',
   'East Stand 東看台': '東看台',
   'South Stand 南看台': '南看台',
