@@ -3,11 +3,23 @@
 // vector drawings in misc/awe_halls. The drawings print no row or seat labels,
 // so rows are numbered from the stage within each block and seats run from
 // plan-left to plan-right across the whole row.
+//
+// The interior follows AsiaWorld-Expo's concert photos of the joined halls:
+// red-cushioned stacking chairs on the polished concrete floor, black drapes
+// round the walls, a column-free roof of deep light-grey steel trusses under
+// the corrugated deck with long silver air ducts, and the Hall 10 seats on a
+// black scaffold riser with silver handrails.
 import * as THREE from 'three';
-import { addGround, addOutline, createSeatInstances, labelTexture } from '../scene.js';
+import {
+  addGround, canvasTexture, ceilingFade, concreteTexture, createBoxInstances, createLightsticks, createMovingHeads,
+  createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, labelTexture,
+} from '../scene.js';
 
-const FLOOR = { name: 'Hall 8 floor', color: '#55c7ef' };
-const RISER = { name: 'Hall 10 riser', color: '#f0a45d' };
+// Red-cushioned stacking chairs on the floor; charcoal tip-up riser seats.
+export const AWE_HALLS_SEAT_COLORS = { floor: '#b8262e', riser: '#3f424a' };
+const FLOOR = { name: 'Hall 8 floor', color: AWE_HALLS_SEAT_COLORS.floor };
+const RISER = { name: 'Hall 10 riser', color: AWE_HALLS_SEAT_COLORS.riser };
+const SIGN_AMBER = '#f4b544';
 const SEAT_WIDTH_METRES = 0.5;
 const RISER_STEP_INCHES = 8;
 const INCH = 0.0254;
@@ -238,49 +250,110 @@ export function aweHallsPlacements(layoutId = 'th8400') {
   return placements;
 }
 
-function addStage(scene, definition, project) {
-  const [x0, y0, x1, y1] = definition.stage;
-  const stage = new THREE.Mesh(
-    new THREE.BoxGeometry(project.length(x1 - x0), 1.05, project.length(y1 - y0)),
-    new THREE.MeshStandardMaterial({ color: 0xd20b67, roughness: 0.72 }),
-  );
-  stage.position.set(project.x((x0 + x1) / 2), 0.55, project.z((y0 + y1) / 2));
-  stage.userData.label = `Hall ${definition.stageHall} Stage 舞台`;
-  scene.add(stage);
-  return stage;
+/* Hall shell in metres for a layout: side walls 6 m outside the widest
+   riser, the back wall behind Hall 10, and the narrower draped stage end
+   through the partition opening.  The column-free roof trusses have their
+   bottom chords at the halls' 10 m clear height. */
+export function aweHallsShell(layoutId = 'th8400') {
+  const definition = layoutDefinition(layoutId);
+  const project = projector(definition);
+  const [left, right] = definition.riser.wide;
+  const [sx0, , sx1] = definition.stage;
+  const stageFront = project.z(definition.stage[1]);
+  const stageBack = project.z(definition.stage[3]);
+  return {
+    west: project.x(left) - 6,
+    east: project.x(right) + 6,
+    back: project.z(definition.riser.edges.at(-1)) + 3,
+    partition: stageFront + 0.8,
+    stageEnd: stageBack - 3,
+    openingHalf: project.length(sx1 - sx0) / 2 + 6,
+    chordY: 10,
+    topChordY: 11.8,
+    deckY: 12.2,
+    bay: 9,
+  };
 }
 
-function addRiser(scene, definition, project) {
+/* FOH mix riser (at most 8 × 6 m) centred in the gap the drawing leaves in
+   the middle of Block B. */
+export function aweHallsFoh(layoutId = 'th8400') {
+  const definition = layoutDefinition(layoutId);
+  const project = projector(definition);
+  const block = definition.sections.find((section) => section.id === '8B');
+  let gap = [0, 0];
+  for (const { banks } of block.rows) {
+    for (let i = 0; i < banks.length - 1; i++) {
+      const start = banks[i][0] + banks[i][1] * definition.seatPitch;
+      const end = banks[i + 1][0];
+      if (end - start > gap[1] - gap[0]) gap = [start, end];
+    }
+  }
+  const ys = block.rows.map((row) => row.y);
+  const x0 = project.x(gap[0]) + 1.5, x1 = project.x(gap[1]) - 1.5;
+  const z0 = project.z(Math.max(...ys)) + 1, z1 = project.z(Math.min(...ys)) - 1;
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: Math.min(x1 - x0, 8), d: Math.min(z1 - z0, 6) };
+}
+
+/* Boxes for the Hall 10 scaffold riser: black decks stepping up to the back
+   with white edge nosing, and silver handrails along the back and sides. */
+export function aweHallsRiserBoxes(layoutId = 'th8400') {
+  const definition = layoutDefinition(layoutId);
+  const project = projector(definition);
   const { edges, narrow, wide, wideFrom } = definition.riser;
-  const material = new THREE.MeshStandardMaterial({ color: 0x1d1c26, roughness: 0.92 });
+  const out = { decks: [], nosings: [], rails: [] };
   for (let index = 0; index < edges.length - 1; index++) {
     const height = (index + 1) * RISER_STEP_INCHES * INCH;
     const [left, right] = index >= wideFrom ? wide : narrow;
-    const step = new THREE.Mesh(
-      new THREE.BoxGeometry(project.length(right - left), height, project.length(edges[index] - edges[index + 1])),
-      material,
-    );
-    step.position.set(
-      project.x((left + right) / 2),
-      height / 2,
-      project.z((edges[index] + edges[index + 1]) / 2),
-    );
-    scene.add(step);
+    const x0 = project.x(left), x1 = project.x(right);
+    const zFront = project.z(edges[index]), zBack = project.z(edges[index + 1]);
+    const x = (x0 + x1) / 2, w = x1 - x0;
+    out.decks.push({ x, y: height / 2, z: (zFront + zBack) / 2, w, h: height, d: zBack - zFront });
+    out.nosings.push({ x, y: height + 0.006, z: zFront + 0.04, w, h: 0.012, d: 0.08 });
+    for (const side of [x0, x1]) {
+      out.rails.push({ x: side, y: height + 1.0, z: (zFront + zBack) / 2, w: 0.05, h: 0.05, d: zBack - zFront });
+      out.rails.push({ x: side, y: height + 0.5, z: zBack - 0.03, w: 0.05, h: 1.0, d: 0.05 });
+    }
+    if (index === edges.length - 2) out.rails.push({ x, y: height + 1.0, z: zBack - 0.03, w, h: 0.05, d: 0.05 });
   }
+  return out;
 }
 
-function floorBounds(definition, project) {
-  const hall8 = definition.sections.filter((section) => section.hall === 8);
-  const ys = hall8.flatMap((section) => section.rows.map((row) => row.y));
-  const [left, right] = definition.riser.wide;
-  const front = Math.max(...ys) + 3 * definition.seatPitch;
-  const back = definition.riser.edges[0];
-  return {
-    x: project.x((left + right) / 2),
-    z: project.z((front + back) / 2),
-    width: project.length(right - left),
-    depth: project.length(front - back),
-  };
+/* Concert rig: three trusses across the stage aimed out over the floor and
+   a delay truss over Block B with moving heads sweeping the crowd. */
+export function aweHallsShowRig(layoutId = 'th8400') {
+  const definition = layoutDefinition(layoutId);
+  const project = projector(definition);
+  const [sx0, sy0, sx1, sy1] = definition.stage;
+  const half = project.length(sx1 - sx0) / 2 + 1.5;
+  const cx = project.x((sx0 + sx1) / 2);
+  const front = project.z(sy0), back = project.z(sy1);
+  const rig = { trusses: [], fixtures: [] };
+  for (const [z, y] of [[front + 0.6, 8.8], [(front + back) / 2, 9.2], [back + 1.2, 9.4]]) {
+    hangTruss(rig, cx - half, z, cx + half, z, y, 2.4, (x) => [(x - cx) * 0.04, 1]);
+  }
+  const foh = aweHallsFoh(layoutId);
+  const delayZ = foh.z - foh.d / 2 - 4;
+  hangTruss(rig, cx - 18, delayZ, cx + 18, delayZ, 8.8, 4, (x) => [(x - cx) * 0.03, -1]);
+  return rig;
+}
+
+function addStage(scene, definition, project) {
+  const [x0, y0, x1, y1] = definition.stage;
+  const w = project.length(x1 - x0), d = project.length(y1 - y0);
+  const x = project.x((x0 + x1) / 2), z = project.z((y0 + y1) / 2);
+  const stage = new THREE.Mesh(
+    new THREE.BoxGeometry(w, 1.05, d),
+    new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.6 }),
+  );
+  stage.position.set(x, 0.55, z);
+  stage.userData.label = `Hall ${definition.stageHall} Stage 舞台`;
+  scene.add(stage);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x0d1418, emissive: 0x9fdcff, emissiveIntensity: 0.7 });
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.05, d + 0.1), trimMat);
+  trim.position.set(x, 1.0, z);
+  scene.add(trim);
+  return { stage, trimMat, x, z, w, d, front: project.z(y0), back: project.z(y1) };
 }
 
 function addLabels(scene, placements, sections) {
@@ -290,7 +363,7 @@ function addLabels(scene, placements, sections) {
     const z = sectionSeats.reduce((total, seat) => total + seat.z, 0) / sectionSeats.length;
     const y = Math.max(...sectionSeats.map((seat) => seat.y)) + 3;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: labelTexture(`BLOCK ${section.block}`, `HALL ${section.hall}`, section.tier.color),
+      map: labelTexture(`BLOCK ${section.block}`, `HALL ${section.hall}`, section.hall === 10 ? SIGN_AMBER : '#f2f4f7'),
       transparent: true,
       depthTest: false,
     }));
@@ -302,6 +375,24 @@ function addLabels(scene, placements, sections) {
   return group;
 }
 
+function drapeTexture() {
+  const tex = canvasTexture(256, 64, (x, w, h) => {
+    const grad = x.createLinearGradient(0, 0, w, 0);
+    for (let i = 0; i <= 8; i++) grad.addColorStop(i / 8, i % 2 ? '#141417' : '#060607');
+    x.fillStyle = grad; x.fillRect(0, 0, w, h);
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+function hallSignTexture(text) {
+  return canvasTexture(512, 192, (x, w, h) => {
+    x.fillStyle = '#f2f3f5'; x.fillRect(0, 0, w, h);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#1d2a5c';
+    x.font = '800 104px system-ui, sans-serif'; x.fillText(text, w / 2, h / 2 + 4);
+  });
+}
+
 export const aweHalls = {
   id: 'awe-halls',
   name: 'AsiaWorld Expo (Halls 6, 8 & 10)',
@@ -309,6 +400,7 @@ export const aweHalls = {
   subtitle: 'VIVA TH8400 and TH5600 end-stage seating plans',
   dims: 'VIVA end-stage seating in Halls 6, 8 & 10',
   roofLabel: 'Halls 8 & 10 roof structure',
+  showEffects: true,
   defaultCamera: { position: [80, 125, 90], target: [0, 2, 10] },
   defaultLayout: 'th8400',
   layouts: [
@@ -330,45 +422,233 @@ export const aweHalls = {
   build({ scene }, { layout = 'th8400' } = {}) {
     const definition = layoutDefinition(layout);
     const project = projector(definition);
-    const floor = floorBounds(definition, project);
-    addGround(scene, 120, 0x070b11, -0.16);
+    const shell = aweHallsShell(layout);
+    const hallW = shell.east - shell.west, midX = (shell.west + shell.east) / 2;
+    const mainLen = shell.back - shell.partition, mainZ = (shell.back + shell.partition) / 2;
+    addGround(scene, 160, 0x070b11, -0.16);
 
-    const hallFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(floor.width, 0.12, floor.depth),
-      new THREE.MeshStandardMaterial({ color: 0x111923, roughness: 0.95 }),
-    );
-    hallFloor.position.set(floor.x, -0.08, floor.z);
-    scene.add(hallFloor);
-    addOutline(scene, floor.x, floor.z, floor.width, floor.depth, 0x246079, 0.01);
-    addRiser(scene, definition, project);
+    /* polished concrete hall floor, including the backstage bay */
+    {
+      const tex = concreteTexture('#5a5e65');
+      tex.repeat.set(hallW / 6, (shell.back - shell.stageEnd) / 6);
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(hallW, shell.back - shell.stageEnd),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.05 }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(midX, 0, (shell.back + shell.stageEnd) / 2);
+      scene.add(floor);
+    }
 
     const placements = aweHallsPlacements(layout);
+
+    /* Hall 10 scaffold riser */
+    {
+      const r = aweHallsRiserBoxes(layout);
+      scene.add(createBoxInstances(r.decks, new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.9 })));
+      scene.add(createBoxInstances(r.nosings, new THREE.MeshBasicMaterial({ color: 0xd9dde2 })));
+      scene.add(createBoxInstances(r.rails, new THREE.MeshStandardMaterial({ color: 0xc9ced4, roughness: 0.35, metalness: 0.7 })));
+    }
+
     const { seats, baseColors, seatIndex } = createSeatInstances(placements, {
       boxes: [
         { size: [0.46, 0.10, 0.32], pos: [0, 0.21, 0.03] },
         { size: [0.46, 0.38, 0.08], pos: [0, 0.40, -0.14] },
       ],
-      shade: (placement) => (placement.hall === 10 ? 0.84 : 0.92),
+      shade: () => 1,
+      altShade: 0.02,
+      roughness: 0.62,
     });
     scene.add(seats);
 
-    const stage = addStage(scene, definition, project);
+    const stageInfo = addStage(scene, definition, project);
+    const { stage, trimMat } = stageInfo;
+
+    /* silver crowd barrier across the pit and the FOH mix riser */
+    {
+      const frontRow = Math.min(...placements.filter((p) => p.sec === '8A').map((p) => p.z));
+      const pitZ = (stageInfo.front + frontRow) / 2;
+      const span = stageInfo.w + 6;
+      const barrierMat = new THREE.MeshStandardMaterial({ color: 0xc7ccd2, roughness: 0.35, metalness: 0.75 });
+      scene.add(createBoxInstances([
+        { x: stageInfo.x, y: 1.1, z: pitZ, w: span, h: 0.08, d: 0.12 },
+        { x: stageInfo.x, y: 0.55, z: pitZ - 0.25, w: span, h: 1.0, d: 0.04 },
+      ], barrierMat));
+      const foh = aweHallsFoh(layout);
+      scene.add(createBoxInstances([
+        { x: foh.x, y: 0.3, z: foh.z, w: foh.w, h: 0.6, d: foh.d },
+        { x: foh.x, y: 1.05, z: foh.z - foh.d / 4, w: Math.min(foh.w - 1, 6), h: 0.9, d: 1.1 },
+      ], new THREE.MeshStandardMaterial({ color: 0x0f1012, roughness: 0.7 })));
+    }
+
+    /* walls: black drapes to 8 m under a light-grey band, the partition
+       with its stage opening and the backstage masking */
+    {
+      const drape = drapeTexture();
+      const drapeMat = (length) => {
+        const map = drape.clone(); map.needsUpdate = true; map.repeat.set(length / 3, 1);
+        return new THREE.MeshStandardMaterial({ map, roughness: 1 });
+      };
+      const bandMat = new THREE.MeshStandardMaterial({ color: 0x8b9097, roughness: 0.85 });
+      const DRAPE = 8;
+      const wall = (length, x, z, rotY) => {
+        const lower = new THREE.Mesh(new THREE.PlaneGeometry(length, DRAPE), drapeMat(length));
+        const upper = new THREE.Mesh(new THREE.PlaneGeometry(length, shell.deckY - DRAPE), bandMat);
+        lower.position.set(x, DRAPE / 2, z); upper.position.set(x, (DRAPE + shell.deckY) / 2, z);
+        lower.rotation.y = upper.rotation.y = rotY;
+        scene.add(lower, upper);
+      };
+      wall(mainLen, shell.west, mainZ, Math.PI / 2);
+      wall(mainLen, shell.east, mainZ, -Math.PI / 2);
+      wall(hallW, midX, shell.back, Math.PI);
+      const sideLen = (hallW / 2) - shell.openingHalf;
+      for (const side of [-1, 1]) {
+        wall(sideLen, stageInfo.x + side * (shell.openingHalf + sideLen / 2), shell.partition, 0);
+        wall(shell.partition - shell.stageEnd, stageInfo.x + side * shell.openingHalf, (shell.partition + shell.stageEnd) / 2, -side * Math.PI / 2);
+      }
+      wall(shell.openingHalf * 2, stageInfo.x, shell.stageEnd, 0);
+
+      const meanZ = (hall) => {
+        const seats = placements.filter((p) => p.hall === hall);
+        return seats.reduce((sum, p) => sum + p.z, 0) / seats.length;
+      };
+      for (const [hall, x, rotY] of [[8, shell.west + 0.06, Math.PI / 2], [10, shell.east - 0.06, -Math.PI / 2]]) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.6), new THREE.MeshBasicMaterial({ map: hallSignTexture(`HALL ${hall}`) }));
+        sign.rotation.y = rotY;
+        sign.position.set(x, 9.1, meanZ(hall));
+        scene.add(sign);
+      }
+    }
+
     const labelGroup = addLabels(scene, placements, definition.sections);
+
+    /* column-free roof: deep steel trusses across the hall every bay under
+       the corrugated deck, the long silver air ducts and downlights; it
+       fades out as the camera rises so overhead views see into the hall */
     const roofGroup = new THREE.Group();
-    const roofFront = project.z(definition.stage[3]);
-    const roofBack = project.z(definition.riser.edges.at(-1));
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(floor.width + 4, 0.3, roofBack - roofFront + 4),
-      new THREE.MeshBasicMaterial({
-        color: 0x315b73,
-        transparent: true,
-        opacity: 0.045,
-        depthWrite: false,
-      }),
-    );
-    roof.position.set(floor.x, 18, (roofFront + roofBack) / 2);
-    roofGroup.add(roof);
+    {
+      const { chordY, topChordY, deckY, bay } = shell;
+      const fadeMats = [];
+      const fading = (material) => { material.transparent = true; fadeMats.push(material); return material; };
+      const deckMat = fading(new THREE.MeshBasicMaterial({ color: 0x1a1c20, side: THREE.DoubleSide }));
+      const deck = new THREE.Mesh(new THREE.PlaneGeometry(hallW, shell.back - shell.stageEnd), deckMat);
+      deck.rotation.x = Math.PI / 2;
+      deck.position.set(midX, deckY, (shell.back + shell.stageEnd) / 2);
+
+      const steel = [], lamps = [];
+      const depth = topChordY - chordY;
+      const panel = 3;
+      for (let z = shell.back - bay / 2; z > shell.stageEnd; z -= bay) {
+        steel.push({ x: midX, y: chordY, z, w: hallW, h: 0.22, d: 0.3 });
+        steel.push({ x: midX, y: topChordY, z, w: hallW, h: 0.22, d: 0.3 });
+        for (let x = shell.west + panel / 2; x < shell.east; x += panel) {
+          const lean = Math.atan2(panel, depth) * (Math.round((x - shell.west) / panel) % 2 ? 1 : -1);
+          steel.push({ x, y: (chordY + topChordY) / 2, z, w: 0.12, h: Math.hypot(panel, depth), d: 0.12, roll: lean });
+        }
+        for (let x = shell.west + 4; x < shell.east - 2; x += 6) lamps.push({ x, y: chordY - 0.15, z, w: 0.4, h: 0.12, d: 0.4 });
+      }
+      for (let x = shell.west + 4.5; x < shell.east; x += 9) {
+        steel.push({ x, y: deckY - 0.25, z: (shell.back + shell.stageEnd) / 2, w: 0.25, h: 0.4, d: shell.back - shell.stageEnd });
+      }
+      const chords = createBoxInstances(steel.filter((b) => !b.roll), fading(new THREE.MeshStandardMaterial({ color: 0xc3c8ce, roughness: 0.5, metalness: 0.5 })));
+      const webs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+        fading(new THREE.MeshStandardMaterial({ color: 0xc3c8ce, roughness: 0.5, metalness: 0.5 })), steel.filter((b) => b.roll).length);
+      {
+        const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
+        steel.filter((b) => b.roll).forEach((b, i) => {
+          E.set(0, 0, b.roll); Q.setFromEuler(E);
+          webs.setMatrixAt(i, M.compose(V.set(b.x, b.y, b.z), Q, S.set(b.w, b.h, b.d)));
+        });
+      }
+      const ductMat = fading(new THREE.MeshStandardMaterial({ color: 0xd5d9de, roughness: 0.35, metalness: 0.8 }));
+      const ducts = [-1, 1].map((side) => {
+        const duct = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, shell.back - shell.stageEnd, 20), ductMat);
+        duct.rotation.x = Math.PI / 2;
+        duct.position.set(midX + side * hallW * 0.28, chordY + 0.9, (shell.back + shell.stageEnd) / 2);
+        return duct;
+      });
+      const lampMesh = createBoxInstances(lamps, fading(new THREE.MeshBasicMaterial({ color: 0xfff3d9 })));
+      deck.frustumCulled = false;
+      deck.onBeforeRender = (_renderer, _scene, camera) => {
+        const k = ceilingFade(camera.position.y, chordY - 1, deckY + 6);
+        for (const m of fadeMats) m.opacity = k;
+        deckMat.depthWrite = k > 0.98;
+        chords.visible = webs.visible = k > 0.02;
+        for (const duct of ducts) duct.visible = k > 0.02;
+        lampMesh.visible = k > 0.6;
+      };
+      roofGroup.add(deck, chords, webs, ...ducts, lampMesh);
+    }
     scene.add(roofGroup);
+
+    // Cool exhibition-hall house lighting, dimmed for the show.
+    const houseLight = new THREE.HemisphereLight(0xf4f6ff, 0x26241f, 0.75);
+    scene.add(houseLight);
+
+    /* concert show: stage and delay trusses with moving heads, the LED
+       backdrop and portrait IMAG screens, PA and delay hangs, light-sticks */
+    const showGroup = new THREE.Group();
+    const showTick = [];
+    {
+      const BEAM_COLORS = [0xfff4e0, 0x2fd8ff, 0xff3bd4, 0x8a5cff, 0xffb347];
+      const rig = aweHallsShowRig(layout);
+      showGroup.add(createTrusses(rig.trusses, shell.chordY));
+      const heads = createMovingHeads(rig.fixtures, { colors: BEAM_COLORS, length: 11, radius: 1.3 });
+      showGroup.add(heads.group);
+      showTick.push(heads.tick);
+
+      const liveTex = canvasTexture(1024, 384, (x, w, h) => {
+        const grad = x.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#071a3a'); grad.addColorStop(0.5, '#3b2a8c'); grad.addColorStop(1, '#ff6f61');
+        x.fillStyle = grad; x.fillRect(0, 0, w, h);
+        x.textAlign = 'center'; x.fillStyle = '#ffffff';
+        x.font = '900 92px system-ui, sans-serif'; x.fillText('LIVE IN HONG KONG', w / 2, 200);
+        x.font = '700 42px system-ui, "PingFang HK", sans-serif'; x.fillStyle = '#e4dcff';
+        x.fillText('亞洲國際博覽館 ASIAWORLD-EXPO', w / 2, 290);
+      });
+      const imagTex = canvasTexture(288, 512, (x, w, h) => {
+        const grad = x.createRadialGradient(w / 2, h * 0.4, 10, w / 2, h / 2, h * 0.6);
+        grad.addColorStop(0, '#f6d7c4'); grad.addColorStop(0.35, '#7a6a9c'); grad.addColorStop(1, '#0c0c18');
+        x.fillStyle = grad; x.fillRect(0, 0, w, h);
+      });
+      const screenMat = new THREE.MeshBasicMaterial({ map: liveTex });
+      const imagMat = new THREE.MeshBasicMaterial({ map: imagTex });
+      const panelMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.7 });
+      // Screens face +Z before rotation; the audience is towards +Z here.
+      const addScreen = (w, h, material, px, py, pz) => {
+        const screen = createScreen(w, h, material, panelMat);
+        screen.position.set(px, py, pz);
+        showGroup.add(screen);
+      };
+      addScreen(stageInfo.w - 2, 6, screenMat, stageInfo.x, 1.05 + 3.3, stageInfo.back + 0.6);
+      for (const side of [-1, 1]) addScreen(4.2, 7.2, imagMat, stageInfo.x + side * (stageInfo.w / 2 + 3.6), 4.9, stageInfo.front - 1);
+      showTick.push((t) => {
+        screenMat.color.setScalar(0.8 + 0.2 * Math.sin(t * 2.1));
+        imagMat.color.setScalar(0.85 + 0.15 * Math.sin(t * 1.3 + 1));
+      });
+
+      const paMat = new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.8 });
+      const delay = rig.trusses[3];
+      showGroup.add(createBoxInstances([
+        ...[-1, 1].map((side) => ({ x: stageInfo.x + side * (stageInfo.w / 2 + 1.2), y: 6.6, z: stageInfo.front + 0.6, w: 0.9, h: 4.4, d: 0.9 })),
+        ...[-1, 1].map((side) => ({ x: stageInfo.x + side * 10, y: 7.3, z: delay.z0 + 0.8, w: 0.8, h: 2.4, d: 0.8 })),
+      ], paMat));
+
+      const trimColor = new THREE.Color();
+      showTick.push((t) => {
+        trimColor.setHSL((t * 0.07) % 1, 0.85, 0.6);
+        trimMat.emissive.copy(trimColor);
+      });
+
+      const sticks = createLightsticks(placements, { fraction: 0.32, seed: 810, colors: BEAM_COLORS.slice(1, 4), lift: 0.75, size: 0.18 });
+      showGroup.add(sticks.points);
+      showTick.push(sticks.tick);
+    }
+    scene.add(showGroup);
+    driveShow(scene, showGroup, showTick, (on) => {
+      houseLight.intensity = on ? 0.22 : 0.75;
+      if (!on) trimMat.emissive.setHex(0x9fdcff);
+    });
 
     const describe = (placement) => ({
       main: `Hall ${placement.hall} · Block ${placement.block} · Row ${placement.row} · Seat ${placement.seat}`,
@@ -386,6 +666,7 @@ export const aweHalls = {
       stage,
       roofGroup,
       labelGroup,
+      showGroup,
       describe,
     };
   },

@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
 import {
+  AWE_HALLS_SEAT_COLORS,
   AWE_HALL_5600_SECTIONS,
   AWE_HALL_LAYOUTS,
   AWE_HALL_SECTIONS,
   aweHalls,
+  aweHallsFoh,
   aweHallsPlacements,
+  aweHallsRiserBoxes,
+  aweHallsShell,
+  aweHallsShowRig,
   aweHallsRowLabels,
   aweHallsSeatExists,
   aweHallsSeatNumbers,
@@ -223,5 +229,117 @@ test('keeps the stage and seats at the same drawn scale in both layouts', () => 
     const [x0, , x1] = definition.stage;
     const stageWidth = (x1 - x0) * 0.5 / definition.seatPitch;
     assert.ok(Math.abs(stageWidth - 16.8) < 0.2, layout);
+  }
+});
+
+// 2D canvas stand-in: every drawing call is a no-op and gradients accept stops.
+const canvasContext = () => new Proxy({}, {
+  get: (target, key) => (key in target ? target[key]
+    : String(key).startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
+});
+const SEATED_EYE = 1.28;
+const LAYOUTS = ['th8400', 'th5600'];
+
+test('seats Hall 8 in red-cushioned chairs and the Hall 10 riser in charcoal seats', () => {
+  for (const layout of LAYOUTS) {
+    for (const p of aweHallsPlacements(layout)) {
+      assert.equal(p.color, p.hall === 8 ? AWE_HALLS_SEAT_COLORS.floor : AWE_HALLS_SEAT_COLORS.riser);
+    }
+  }
+  assert.deepEqual(aweHalls.sides, [
+    { name: 'Hall 8 floor', color: AWE_HALLS_SEAT_COLORS.floor },
+    { name: 'Hall 10 riser', color: AWE_HALLS_SEAT_COLORS.riser },
+  ]);
+  assert.equal(aweHalls.showEffects, true);
+});
+
+test('encloses every seat inside the hall walls, under the 10 m roof trusses', () => {
+  for (const layout of LAYOUTS) {
+    const shell = aweHallsShell(layout);
+    const { stage } = AWE_HALL_LAYOUTS[layout];
+    for (const p of aweHallsPlacements(layout)) {
+      assert.ok(p.x > shell.west + 1 && p.x < shell.east - 1, `${layout} ${p.sec}-${p.row}-${p.seat} x`);
+      assert.ok(p.z > shell.partition && p.z < shell.back, `${layout} ${p.sec}-${p.row}-${p.seat} z`);
+      assert.ok(p.y + SEATED_EYE < shell.chordY);
+    }
+    // The stage sits in the partition opening, backed by the draped stage end.
+    const scale = 0.5 / AWE_HALL_LAYOUTS[layout].seatPitch;
+    assert.ok((stage[2] - stage[0]) * scale / 2 < shell.openingHalf);
+    assert.ok(shell.stageEnd < (AWE_HALL_LAYOUTS[layout].center[1] - stage[3]) * scale);
+    assert.ok(shell.deckY > shell.topChordY && shell.topChordY > shell.chordY);
+    assert.ok(shell.east - shell.west > 60 && shell.east - shell.west < 70, 'joined halls are about 65 m wide');
+  }
+});
+
+test('sits every Hall 10 seat on a riser deck at its printed platform height', () => {
+  for (const layout of LAYOUTS) {
+    const { decks, nosings, rails } = aweHallsRiserBoxes(layout);
+    assert.equal(decks.length, AWE_HALL_LAYOUTS[layout].riser.edges.length - 1);
+    assert.equal(nosings.length, decks.length);
+    const risers = aweHallsPlacements(layout).filter((p) => p.hall === 10);
+    for (const p of risers) {
+      const deck = decks.find((box) => Math.abs(p.x - box.x) <= box.w / 2 && Math.abs(p.z - box.z) <= box.d / 2);
+      assert.ok(deck, `${p.sec}-${p.row}-${p.seat} stands on the riser`);
+      assert.ok(Math.abs(deck.h - p.platform * 0.0254) < 1e-9);
+    }
+    for (const rail of rails) {
+      const top = rail.y + rail.h / 2;
+      for (const p of risers.filter((s) => Math.abs(s.x - rail.x) < 1 && Math.abs(s.z - rail.z) < rail.d / 2 + 0.5)) {
+        assert.ok(top < p.y + SEATED_EYE, 'riser rails stay under the seated eye line');
+      }
+    }
+  }
+});
+
+test('puts the FOH mix riser in the Block B gap, clear of every seat', () => {
+  for (const layout of LAYOUTS) {
+    const foh = aweHallsFoh(layout);
+    assert.ok(foh.w > 4 && foh.d > 4);
+    const blockB = aweHallsPlacements(layout).filter((p) => p.sec === '8B');
+    const zs = blockB.map((p) => p.z);
+    assert.ok(foh.z > Math.min(...zs) && foh.z < Math.max(...zs));
+    for (const p of aweHallsPlacements(layout)) {
+      const inside = Math.abs(p.x - foh.x) < foh.w / 2 + 0.3 && Math.abs(p.z - foh.z) < foh.d / 2 + 0.3;
+      assert.equal(inside, false, `${layout} ${p.sec}-${p.row}-${p.seat}`);
+    }
+  }
+});
+
+test('hangs the show rig under the roof trusses, aimed at the audience', () => {
+  for (const layout of LAYOUTS) {
+    const shell = aweHallsShell(layout);
+    const { trusses, fixtures } = aweHallsShowRig(layout);
+    assert.equal(trusses.length, 4);
+    assert.ok(fixtures.length >= 30);
+    for (const f of fixtures) {
+      assert.ok(f.y > 7 && f.y < shell.chordY, `fixture height ${f.y}`);
+      assert.ok(Math.abs(Math.hypot(f.dirX, f.dirZ) - 1) < 1e-9);
+      if (f.z < shell.partition + 1) {
+        assert.ok(f.dirZ > 0, 'stage fixtures face down the hall');
+        assert.ok(Math.abs(f.x) < shell.openingHalf, 'stage trusses fit the partition opening');
+      } else {
+        assert.ok(f.dirZ < 0, 'delay fixtures sweep back towards the stage');
+      }
+    }
+  }
+});
+
+test('builds both layouts with a show group, roof and pickable stage without WebGL', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true, value: { createElement: () => ({ getContext: () => canvasContext() }) },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else delete globalThis.document;
+  });
+  for (const layout of LAYOUTS) {
+    const model = aweHalls.build({ scene: new THREE.Group() }, { layout });
+    assert.ok(model.showGroup.isGroup && model.showGroup.children.length > 0);
+    assert.ok(model.roofGroup.children.length >= 5);
+    assert.equal(model.labelGroup.children.length, AWE_HALL_LAYOUTS[layout].sections.length);
+    assert.ok(model.stage.isMesh);
+    assert.equal(model.placements.length, model.seats.count);
+    assert.ok(model.seatIndex.has('10D-1-1'));
   }
 });

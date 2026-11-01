@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  addGround, canvasTexture, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads,
-  createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, hashUnit, labelTexture,
+  addGround, canvasTexture, ceilingFade, concreteTexture, createBoxInstances, createLightsticks, createMovingHeads,
+  createScreen, createSeatInstances, createTrusses, driveShow, hangTruss, labelTexture,
 } from '../scene.js';
 import { AWE_PDF_ROWS } from './awe-seat-data.js';
 
@@ -302,21 +302,6 @@ export function aweShowRig() {
     hangTruss(rig, x0, z0, x1, z1, 10.4, 3, (x, z) => [x - cx, z], true);
   });
   return rig;
-}
-
-function concreteTexture() {
-  const tex = canvasTexture(512, 512, (x, w, h) => {
-    x.fillStyle = '#2b2d31'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) {
-      const t = hashUnit(`c${i}`);
-      x.fillStyle = `rgba(${t > 0.5 ? '255,255,255' : '0,0,0'},${0.025 + t * 0.03})`;
-      x.fillRect(hashUnit(`x${i}`) * w, hashUnit(`y${i}`) * h, 3 + t * 9, 3 + t * 9);
-    }
-    x.fillStyle = 'rgba(0,0,0,0.35)';
-    x.fillRect(0, 0, w, 2); x.fillRect(0, 0, 2, h);
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
 }
 
 function signTexture(text) {

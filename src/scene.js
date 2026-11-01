@@ -392,6 +392,22 @@ export function canvasTexture(width, height, draw) {
   return texture;
 }
 
+// Repeating speckled polished-concrete texture for exhibition-hall floors.
+export function concreteTexture(base = '#2b2d31') {
+  const tex = canvasTexture(512, 512, (x, w, h) => {
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const t = hashUnit(`c${i}`);
+      x.fillStyle = `rgba(${t > 0.5 ? '255,255,255' : '0,0,0'},${0.025 + t * 0.03})`;
+      x.fillRect(hashUnit(`x${i}`) * w, hashUnit(`y${i}`) * h, 3 + t * 9, 3 + t * 9);
+    }
+    x.fillStyle = 'rgba(0,0,0,0.35)';
+    x.fillRect(0, 0, w, 2); x.fillRect(0, 0, 2, h);
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
 // Instanced boxes from { x, y, z, yaw, w, h, d } entries centred on x/y/z.
 export function createBoxInstances(boxes, material) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, boxes.length);
