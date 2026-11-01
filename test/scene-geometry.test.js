@@ -11,7 +11,9 @@ import {
   createLightBeam,
   createMovingHeads,
   createScreen,
+  createScreenCube,
   createTrusses,
+  createTubeInstances,
   driveShow,
   fillProfileGaps,
   hangTruss,
@@ -235,6 +237,25 @@ test('balustradeBoxes builds open picket rails along the turned run', () => {
   const zs = pickets.map((p) => p.z).sort((a, b) => a - b);
   closeTo(zs[1] - zs[0], 0.1);
   assert.equal(balustradeBoxes({ ...run, w: 0.01 }).length, 3);
+}
+
+test('createTubeInstances runs each tube between its end points', () => {
+  const mesh = createTubeInstances([
+    { a: [0, 0, 0], b: [0, 2, 0], r: 0.5 },
+    { a: [1, 1, 1], b: [4, 5, 1], r: 0.2 },
+  ], new THREE.MeshBasicMaterial());
+  const matrix = new THREE.Matrix4();
+
+  assert.equal(mesh.count, 2);
+  for (const [index, a, b, r] of [[0, [0, 0, 0], [0, 2, 0], 0.5], [1, [1, 1, 1], [4, 5, 1], 0.2]]) {
+    mesh.getMatrixAt(index, matrix);
+    const start = new THREE.Vector3(0, -0.5, 0).applyMatrix4(matrix);
+    const end = new THREE.Vector3(0, 0.5, 0).applyMatrix4(matrix);
+    start.toArray().forEach((value, axis) => closeTo(value, a[axis]));
+    end.toArray().forEach((value, axis) => closeTo(value, b[axis]));
+    const rim = new THREE.Vector3(1, 0, 0).applyMatrix4(matrix).sub(new THREE.Vector3(0, 0, 0).applyMatrix4(matrix));
+    closeTo(rim.length(), r);
+  }
 });
 
 test('pickLightsticks picks a repeatable fraction of the audience', () => {
@@ -322,6 +343,17 @@ test('show helpers build trusses, sweeping heads and LED screens', () => {
   const screen = createScreen(4, 2, new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial());
   assert.equal(screen.children.length, 2);
   assert.ok(screen.children[0].position.z < 0, 'the backing sits behind the face');
+});
+
+test('createScreenCube faces four screens outward round a hollow square', () => {
+  const cube = createScreenCube(6, 3, new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial());
+  assert.equal(cube.children.length, 4);
+  cube.updateMatrixWorld(true);
+  for (const screen of cube.children) {
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(screen.quaternion);
+    assert.ok(Math.abs(screen.position.length() - 3) < 1e-9, 'each face sits half a width from the centre');
+    assert.ok(normal.dot(screen.position) > 2.99, 'each face looks away from the centre');
+  }
 });
 
 test('driveShow ticks only while the show is visible and reports it to the house lights', () => {

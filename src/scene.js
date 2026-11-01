@@ -267,6 +267,20 @@ export function createScreen(w, h, faceMaterial, backMaterial) {
   return screen;
 }
 
+// Four w × h LED screens facing outward round a hollow square, centred on
+// the origin, as hung over a centre stage.
+export function createScreenCube(w, h, faceMaterial, backMaterial) {
+  const cube = new THREE.Group();
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2;
+    const screen = createScreen(w, h, faceMaterial, backMaterial);
+    screen.position.set(Math.sin(a) * w / 2, 0, Math.cos(a) * w / 2);
+    screen.rotation.y = a;
+    cube.add(screen);
+  }
+  return cube;
+}
+
 // While `showGroup` is visible, runs every tick(seconds) each frame;
 // `setHouse(showOn)` runs every frame so house lights can dim for the show.
 export function driveShow(scene, showGroup, ticks, setHouse = () => {}) {
@@ -378,6 +392,22 @@ export function canvasTexture(width, height, draw) {
   return texture;
 }
 
+// Repeating speckled polished-concrete texture for exhibition-hall floors.
+export function concreteTexture(base = '#2b2d31') {
+  const tex = canvasTexture(512, 512, (x, w, h) => {
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const t = hashUnit(`c${i}`);
+      x.fillStyle = `rgba(${t > 0.5 ? '255,255,255' : '0,0,0'},${0.025 + t * 0.03})`;
+      x.fillRect(hashUnit(`x${i}`) * w, hashUnit(`y${i}`) * h, 3 + t * 9, 3 + t * 9);
+    }
+    x.fillStyle = 'rgba(0,0,0,0.35)';
+    x.fillRect(0, 0, w, 2); x.fillRect(0, 0, 2, h);
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
 // Instanced boxes from { x, y, z, yaw, w, h, d } entries centred on x/y/z.
 export function createBoxInstances(boxes, material) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, boxes.length);
@@ -407,6 +437,26 @@ export function balustradeBoxes({ x, z, yaw = 0, w, y, h }, { rail = 0.045, pick
     boxes.push({ x: x + ux * s, z: z + uz * s, yaw, y: y + (h - rail) / 2, w: picket, h: h - rail, d: picket });
   }
   return boxes;
+}
+
+// Instanced round tubes from { a: [x, y, z], b: [x, y, z], r } entries, e.g.
+// the chords and braces of a steel truss.
+export function createTubeInstances(tubes, material, radialSegments = 8) {
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, radialSegments, 1);
+  const mesh = new THREE.InstancedMesh(geometry, material, tubes.length);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion();
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), dir = new THREE.Vector3();
+  const scale = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  tubes.forEach((tube, i) => {
+    A.fromArray(tube.a); B.fromArray(tube.b);
+    dir.subVectors(B, A);
+    const length = dir.length();
+    Q.setFromUnitVectors(up, length ? dir.divideScalar(length) : up);
+    M.compose(A.add(B).multiplyScalar(0.5), Q, scale.set(tube.r, length, tube.r));
+    mesh.setMatrixAt(i, M);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
 }
 
 // Default venue framings are tuned for landscape canvases. On narrower
