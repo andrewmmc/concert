@@ -360,6 +360,16 @@ export function aweShowRig() {
   return rig;
 }
 
+// Concert crowd data (scene units ≈ 1.35 m): seated figures on the stand
+// seats and floor chairs, and the singer at the front of the main stage
+// facing down the catwalk.
+export function aweCrowdPlan() {
+  return {
+    scale: 1 / 1.35, seatY: 0.26, seed: 2023,
+    performer: { x: AWE_STAGE.x - AWE_STAGE.depth / 2 + 1, y: 0.92, z: AWE_STAGE.z, yaw: -Math.PI / 2 },
+  };
+}
+
 function signTexture(text) {
   return canvasTexture(256, 192, (x, w, h) => {
     x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, w, h);
@@ -668,6 +678,9 @@ export const awe = {
       main: `Block ${placement.sec} · Row ${placement.row} · Seat ${placement.seat}`,
       sub: `${placement.tier} — AsiaWorld Expo (Hall 1 Arena)`,
     });
-    return { placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, describe };
+    return {
+      placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, describe,
+      crowd: aweCrowdPlan(),
+    };
   },
 };

@@ -526,6 +526,34 @@ export function qesShowRig(layoutId) {
   return rig;
 }
 
+// Wheelchair platform slabs on the row F tread of the open E/W sections.
+const PLATFORM_SLAB = { w: 2.6, d: 2.0 };
+export function qesWheelchairPlatforms(layoutId) {
+  const layout = qesLayout(layoutId);
+  return layout.platforms.flatMap((id) => {
+    const a = PLATFORM_ANCHOR[id];
+    if (!a || layout.closedStands.includes(a.sec)) return [];
+    const along = SEAT_FIT[a.stand](a.stand === 'west' && a.sec === 4 ? 60 : 46);
+    return [{ id, x: toX(ROW_BANDS[a.stand].F), y: rowHeight(a.sec, 'F'), z: toZ(along), ...PLATFORM_SLAB }];
+  });
+}
+
+/* Concert crowd data (scene units ≈ 1.1 m): seated figures only, as every
+   layout seats its arena floor, none on the seats under a wheelchair
+   platform slab, and the singer at the front of the west end stage or
+   turning in the middle of the centre stage / ring. */
+export function qesCrowdPlan(layoutId) {
+  const layout = qesLayout(layoutId);
+  const height = layout.stage === 'ring' ? 1.0 : 1.2;
+  const performer = layout.stage === 'west'
+    ? { x: WEST_STAGE_X + STAGE_SIZE.west.w / 2 - 0.7, y: height, z: 0, yaw: Math.PI / 2 }
+    : { x: 0, y: height, z: 0, turn: true };
+  const platforms = qesWheelchairPlatforms(layout.id);
+  const exclude = (p) => platforms.some((s) => Math.abs(p.x - s.x) < s.w / 2 + 0.25
+    && Math.abs(p.z - s.z) < s.d / 2 + 0.25 && Math.abs(p.y - s.y) < 1);
+  return { scale: 1 / 1.1, seatY: 0.29, seed: 1980, exclude, performer };
+}
+
 function signTexture(text) {
   return canvasTexture(256, 256, (x, w, h) => {
     x.fillStyle = '#1b2746'; x.fillRect(0, 0, w, h);
@@ -682,14 +710,8 @@ export const qes = {
     /* wheelchair platforms on the row F tread */
     const wpMeshes = [];
     const wpMat = new THREE.MeshStandardMaterial({ color: 0x6b7684, roughness: 0.85, side: THREE.DoubleSide });
-    for (const id of layout.platforms) {
-      const a = PLATFORM_ANCHOR[id];
-      if (!a || closed.has(a.sec)) continue;
-      const depth = ROW_BANDS[a.stand].F;
-      const along = SEAT_FIT[a.stand](a.stand === 'east' ? 46 : (a.stand === 'west' && a.sec === 4 ? 60 : 46));
-      const x3 = toX(depth), z3 = toZ(along);
-      const y = rowHeight(a.sec, 'F');
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 2.0), wpMat);
+    for (const { id, x: x3, y, z: z3 } of qesWheelchairPlatforms(layout.id)) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(PLATFORM_SLAB.w, 0.12, PLATFORM_SLAB.d), wpMat);
       slab.position.set(x3, y + 0.06, z3); slab.userData.wp = id;
       scene.add(slab); wpMeshes.push(slab);
       const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.9),
@@ -864,6 +886,9 @@ export const qes = {
       sub: `${p.zone} — ${p.tier}`,
     });
 
-    return { placements, seats, baseColors, seatIndex, wpMeshes, stage, roofGroup, labelGroup, showGroup, describe };
+    return {
+      placements, seats, baseColors, seatIndex, wpMeshes, stage, roofGroup, labelGroup, showGroup, describe,
+      crowd: qesCrowdPlan(layout.id),
+    };
   },
 };

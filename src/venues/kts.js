@@ -289,6 +289,26 @@ export function ktsShowRig() {
   return rig;
 }
 
+// Concert crowd data (scene units ≈ 2.33 m): seated figures round the bowl
+// except the row WX wheelchair / companion places, two standing pens on the
+// pitch in front of the south-pocket stage with a cross-aisle between them,
+// and the singer at the stage front.  The singer keeps a deck of their own
+// while the show effects (and so the show stage) are switched off.
+export const KTS_STANDING_PENS = [
+  { x0: -19.6, x1: -7, z0: -12.5, z1: 12.5, y: 0.03 },
+  { x0: -5.8, x1: 9, z0: -12.5, z1: 12.5, y: 0.03 },
+];
+
+export function ktsCrowdPlan() {
+  const scale = PLAN_SCALE / 0.28;
+  const { x0, x1, z0, z1, top } = KTS_SHOW_STAGE;
+  return {
+    scale, seatY: 0.125, seed: 2025,
+    standing: { zones: KTS_STANDING_PENS, spacing: 0.75 * scale, focus: { x: (x0 + x1) / 2, z: 0 } },
+    performer: { x: x1 - 1, y: top, z: 0, yaw: Math.PI / 2, deck: { ...KTS_SHOW_STAGE } },
+  };
+}
+
 const TERRACE_GROUPS = [
   { name: 'inner', has: (id) => id < 200, base: 0 },
   { name: 'lower', has: (id) => id >= 200 && id < 500, base: 0 },
@@ -1082,6 +1102,7 @@ export const kts = {
 
     return {
       placements, seats, baseColors, seatIndex, wpMeshes: [], stage, roofGroup, labelGroup, showGroup, setRoofOpen, describe,
+      crowd: ktsCrowdPlan(),
     };
   },
 };

@@ -4,7 +4,7 @@
 // references the app needs for picking, search and the display toggles.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const HOVER = new THREE.Color('#ffe14d');
 export const PIN   = new THREE.Color('#22d3ee');
@@ -598,6 +598,405 @@ export function createSeatInstances(placements, { boxes, shade = () => 1, altSha
   seats.instanceMatrix.needsUpdate = true;
   if (seats.instanceColor) seats.instanceColor.needsUpdate = true;
   return { seats, baseColors, seatIndex };
+}
+
+/* ---------------------------------------------------------------------------
+   Concert crowd and performer.  Figures are modelled in metres facing +Z and
+   scaled by a venue's `crowd.scale` (scene units per metre).
+   ------------------------------------------------------------------------- */
+
+const CROWD_SHIRTS = [
+  0x15171c, 0x1d2129, 0x272b33, 0x101114, 0xe8e4dc, 0x394766,
+  0x5e2330, 0x2d4a39, 0x4b3f5e, 0x878c96, 0xb8384b, 0xd9b44a,
+];
+export const CROWD_LIGHTSTICK_COLORS = [0xff4fc8, 0x38d9ff, 0xffc247, 0xfff4e0];
+const LIGHTSTICK_SHARE = 0.28;
+const TONE = { clothes: 0, skin: 1, hair: 2, legs: 3, glow: 4 };
+
+// `top` is the head-top height above the figure origin: the seat pan for a
+// seated figure, the floor for a standing one.
+export const CROWD_POSES = {
+  seated: { top: 0.99, pivot: 0, bounce: 0, shoulder: [0.2, 0.68, -0.07] },
+  standing: { top: 1.73, pivot: 0.45, bounce: 0.05, shoulder: [0.21, 1.4, 0] },
+};
+
+// Placement indices given a seated figure: about `occupancy` of the seats,
+// never a wheelchair / companion position, a seat flagged as blocked or one
+// the venue's `exclude(placement)` rules out.
+export function crowdSeatIndices(placements, { occupancy = 0.94, seed = 1, exclude = () => false } = {}) {
+  const picked = [];
+  placements.forEach((p, i) => {
+    if (p.accessible || p.blocked || exclude(p)) return;
+    if (hashUnit(`${seed}|${p.sec}-${p.row}-${p.seat}`) < occupancy) picked.push(i);
+  });
+  return picked;
+}
+
+// Jittered standing spots about `spacing` apart filling floor rectangles
+// ({ x0, x1, z0, z1, y }), each facing `focus` ({ x, z }) give or take.
+export function standingSpots(zones, { spacing, focus, density = 0.9, seed = 1 }) {
+  const spots = [];
+  zones.forEach((zone, k) => {
+    const nx = Math.max(1, Math.floor((zone.x1 - zone.x0) / spacing));
+    const nz = Math.max(1, Math.floor((zone.z1 - zone.z0) / spacing));
+    const sx = (zone.x1 - zone.x0) / nx, sz = (zone.z1 - zone.z0) / nz;
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < nz; j++) {
+        const key = `${seed}|${k}|${i}|${j}`;
+        if (hashUnit(`o${key}`) >= density) continue;
+        const x = zone.x0 + (i + 0.5 + (hashUnit(`x${key}`) - 0.5) * 0.6) * sx;
+        const z = zone.z0 + (j + 0.5 + (hashUnit(`z${key}`) - 0.5) * 0.6) * sz;
+        const yaw = Math.atan2(focus.x - x, focus.z - z) + (hashUnit(`r${key}`) - 0.5) * 0.6;
+        spots.push({ x, y: zone.y ?? 0, z, yaw });
+      }
+    }
+  });
+  return spots;
+}
+
+// Indices of `figures` ({ x, z, top }) blocking the sight line from `eye` to
+// `target`: within `radius` of it on plan, between the two, and with the
+// head top above the line.
+export function sightlineBlockers(figures, eye, target, radius) {
+  const dx = target.x - eye.x, dz = target.z - eye.z;
+  const length2 = dx * dx + dz * dz || 1;
+  const blockers = [];
+  figures.forEach((f, i) => {
+    const t = ((f.x - eye.x) * dx + (f.z - eye.z) * dz) / length2;
+    if (t <= 0 || t >= 1) return;
+    const ox = eye.x + dx * t - f.x, oz = eye.z + dz * t - f.z;
+    if (ox * ox + oz * oz > radius * radius) return;
+    if (f.top > eye.y + (target.y - eye.y) * t) blockers.push(i);
+  });
+  return blockers;
+}
+
+function figurePart(geometry, tone, [x, y, z]) {
+  geometry.deleteAttribute('uv');
+  geometry.translate(x, y, z);
+  const count = geometry.attributes.position.count;
+  geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(new Float32Array(count).fill(tone), 1));
+  return geometry;
+}
+
+const BOX_FACES = ['+x', '-x', '+y', '-y', '+z', '-z'];
+
+// Box without the faces listed in `hidden` (e.g. '-y' for one resting on
+// something), keeping only the vertices its remaining faces use.
+function figureBox(w, h, d, tone, at, hidden = []) {
+  const box = new THREE.BoxGeometry(w, h, d);
+  const index = [];
+  BOX_FACES.forEach((face, k) => {
+    if (!hidden.includes(face)) index.push(...box.index.array.slice(k * 6, k * 6 + 6));
+  });
+  box.setIndex(index);
+  box.clearGroups();
+  return figurePart(mergeVertices(box.toNonIndexed()), tone, at);
+}
+
+// Block head (no underside) with hair over the crown, the back and the top
+// of the sides.
+function figureHead(radius, at) {
+  const head = figureBox(radius * 1.7, radius * 2.1, radius * 1.85, TONE.skin, [0, 0, 0], ['-y']);
+  const p = head.attributes.position, n = head.attributes.normal, tone = head.attributes.aTone;
+  for (let i = 0; i < p.count; i++) {
+    if (n.getZ(i) < -0.5 || n.getY(i) > 0.5 || (p.getY(i) > 0 && n.getZ(i) < 0.5)) tone.setX(i, TONE.hair);
+  }
+  head.translate(...at);
+  return head;
+}
+
+function figureGeometry(name) {
+  const parts = name === 'seated'
+    ? [
+      figureBox(0.36, 0.14, 0.44, TONE.legs, [0, 0.07, 0.12], ['-y', '-z']),
+      figureBox(0.4, 0.58, 0.24, TONE.clothes, [0, 0.43, -0.07], ['-y']),
+      figureHead(0.12, [0, 0.86, -0.05]),
+    ]
+    : [
+      figureBox(0.34, 0.84, 0.2, TONE.legs, [0, 0.42, 0], ['-y', '+y']),
+      figureBox(0.42, 0.6, 0.25, TONE.clothes, [0, 1.14, 0], ['-y']),
+      figureHead(0.125, [0, 1.6, 0.01]),
+    ];
+  return mergeGeometries(parts);
+}
+
+// A right arm raised from the shoulder holding a glowing light-stick.
+function raisedArmGeometry([x, y, z]) {
+  return mergeGeometries([
+    figureBox(0.085, 0.52, 0.085, TONE.skin, [x, y + 0.26, z], ['-y']),
+    figureBox(0.045, 0.24, 0.045, TONE.glow, [x, y + 0.62, z], ['-y']),
+  ]);
+}
+
+const glsl = (n) => n.toFixed(4);
+
+// Lambert material whose vertex shader paints skin, hair and trousers by the
+// `aTone` attribute and, while `uSway` is up, sways each figure (and waves
+// its raised arm about `shoulder`) on a per-instance phase.
+function crowdMaterial(uniforms, { pivot, bounce, shoulder = null }) {
+  const material = new THREE.MeshLambertMaterial();
+  const wave = shoulder ? `{
+      vec2 pivot = vec2(${glsl(shoulder[0])}, ${glsl(shoulder[1])});
+      float a = -0.3 - 0.25 * sin(uTime * 2.6 + crowdPhase);
+      transformed.xy = pivot + mat2(cos(a), sin(a), -sin(a), cos(a)) * (transformed.xy - pivot);
+    }` : '';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uSway = uniforms.uSway;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute float aTone;
+uniform float uTime;
+uniform float uSway;
+varying float vGlow;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+float crowdSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+float crowdPhase = crowdSeed * 6.2832;
+${wave}
+transformed.x += sin(uTime * 1.8 + crowdPhase) * uSway * 0.12 * max(0.0, transformed.y - ${glsl(pivot)});
+transformed.y += uSway * ${glsl(bounce)} * max(0.0, sin(uTime * 4.2 + crowdPhase));
+vGlow = step(3.5, aTone);
+if (aTone > 0.5 && aTone < 1.5) vColor.rgb = mix(vec3(0.78, 0.5, 0.33), vec3(0.3, 0.16, 0.09), crowdSeed);
+else if (aTone > 1.5 && aTone < 2.5) vColor.rgb = vec3(0.012, 0.01, 0.009);
+else if (aTone > 2.5 && aTone < 3.5) vColor.rgb = vec3(0.025, 0.027, 0.035);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * vColor.rgb * 1.5;');
+  };
+  material.customProgramCacheKey = () => `crowd|${pivot}|${bounce}|${shoulder}`;
+  return material;
+}
+
+// Cylinder of radius `r` from point a to point b, painted `color`.
+function limb(a, b, r, color, segments = 6) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const dir = B.clone().sub(A);
+  const geometry = new THREE.CylinderGeometry(r, r, dir.length(), segments);
+  geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+  geometry.translate(...A.add(B).multiplyScalar(0.5).toArray());
+  return painted(geometry, color);
+}
+
+function painted(geometry, color) {
+  geometry.deleteAttribute('uv');
+  const c = new THREE.Color(color);
+  const count = geometry.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) colors.set([c.r, c.g, c.b], i * 3);
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geometry.index ? geometry.toNonIndexed() : geometry;
+}
+
+const at = (geometry, x, y, z) => geometry.translate(x, y, z);
+
+// Low-poly singer standing on the stage at { x, y, z } facing `yaw`, holding
+// a microphone; `turn` slowly turns them round a centre stage.  Returns
+// { group, tick(seconds, showOn) }.
+export function createPerformer({ x, y, z, yaw = 0, scale = 1, turn = false }) {
+  const SKIN = 0xd9a07a, HAIR = 0x15100d, JACKET = 0xd6b25c, TROUSERS = 0x1a1d2b, BOOTS = 0x0b0b0d;
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 });
+  const root = new THREE.Group();
+  root.name = 'performer';
+  root.position.set(x, y, z);
+  root.scale.setScalar(scale);
+  const turner = new THREE.Group();
+  turner.rotation.y = yaw;
+  const figure = new THREE.Group();
+  const shoulderL = [-0.22, 1.42, 0], elbowL = [-0.26, 1.16, 0.12], handL = [-0.07, 1.47, 0.2];
+  const body = new THREE.Mesh(mergeGeometries([
+    ...[-1, 1].flatMap((s) => [
+      limb([s * 0.09, 0.1, 0], [s * 0.1, 0.88, 0], 0.07, TROUSERS),
+      painted(at(new THREE.BoxGeometry(0.13, 0.1, 0.24), s * 0.09, 0.05, 0.04), BOOTS),
+    ]),
+    painted(at(new THREE.CylinderGeometry(0.2, 0.15, 0.62, 8), 0, 1.16, 0), JACKET),
+    limb([0, 1.44, 0], [0, 1.52, 0.01], 0.05, SKIN),
+    painted(at(new THREE.IcosahedronGeometry(0.115, 1), 0, 1.6, 0.01), SKIN),
+    painted(at(new THREE.IcosahedronGeometry(0.122, 1).scale(1, 0.9, 1), 0, 1.64, -0.015), HAIR),
+    limb(shoulderL, elbowL, 0.045, JACKET),
+    limb(elbowL, handL, 0.04, SKIN),
+    limb(handL, [-0.03, 1.55, 0.2], 0.018, BOOTS),
+    painted(at(new THREE.IcosahedronGeometry(0.03, 1), -0.03, 1.56, 0.2), 0xc9ccd2),
+  ]), material);
+  const armPivot = new THREE.Group();
+  armPivot.position.set(0.22, 1.42, 0);
+  armPivot.add(new THREE.Mesh(mergeGeometries([
+    limb([0, 0, 0], [0, -0.3, 0], 0.045, JACKET),
+    limb([0, -0.3, 0], [0, -0.56, 0.02], 0.04, SKIN),
+  ]), material));
+  figure.add(body, armPivot);
+  turner.add(figure);
+
+  const spotMat = new THREE.MeshBasicMaterial({
+    color: 0xfff1d0, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), spotMat);
+  spot.rotation.x = -Math.PI / 2;
+  spot.position.y = 0.015;
+  const beam = createLightBeam(0xfff1d6, 9, 1.0, 0.07);
+  beam.position.y = 9;
+  root.add(spot, beam, turner);
+
+  const tick = (t, show = false) => {
+    figure.position.y = 0.02 * Math.abs(Math.sin(t * 2.2));
+    figure.rotation.z = 0.035 * Math.sin(t * 1.1);
+    armPivot.rotation.z = 0.5 + 0.45 * (0.5 + 0.5 * Math.sin(t * 0.9));
+    armPivot.rotation.x = -0.4 * Math.sin(t * 0.6);
+    turner.rotation.y = yaw + (turn ? t * 0.22 : 0.25 * Math.sin(t * 0.35));
+    beam.visible = show;
+    spotMat.opacity = show ? 0.45 : 0.22;
+  };
+  tick(0);
+  return { group: root, tick };
+}
+
+// Stylised audience on the seats and standing floors of a built venue model
+// plus a singer on its stage.  `model.crowd` carries the venue data:
+// { scale, seatY, occupancy, seed, standing: { zones, spacing, focus },
+//   performer: { x, y, z, yaw, turn, deck } } — `deck` ({ x0, x1, z0, z1, top })
+// is drawn under the singer while the venue's show group is hidden.
+export function createConcertCrowd({ placements, crowd: spec = {}, stage, showGroup }) {
+  const scale = spec.scale ?? 1;
+  const seatY = spec.seatY ?? 0.3 * scale;
+  const group = new THREE.Group();
+  group.name = 'concert-crowd';
+  const uniforms = { uTime: { value: 0 }, uSway: { value: 0 } };
+
+  const figures = [];
+  const seatFigure = new Int32Array(placements.length).fill(-1);
+  for (const i of crowdSeatIndices(placements, spec)) {
+    const p = placements[i];
+    seatFigure[i] = figures.length;
+    figures.push({ x: p.x, y: p.y + seatY, z: p.z, yaw: p.yaw, pose: 'seated' });
+  }
+  const standing = spec.standing
+    ? standingSpots(spec.standing.zones, { ...spec.standing, spacing: spec.standing.spacing ?? 0.7 * scale })
+    : [];
+  for (const s of standing) figures.push({ ...s, pose: 'standing' });
+  figures.forEach((f, i) => {
+    f.top = f.y + CROWD_POSES[f.pose].top * scale;
+    f.shirt = new THREE.Color(CROWD_SHIRTS[Math.floor(hashUnit(`shirt${i}`) * CROWD_SHIRTS.length)]);
+  });
+
+  const slots = new Array(figures.length);
+  const meshes = [], armMeshes = [];
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3();
+  const S = new THREE.Vector3(scale, scale, scale), UP = new THREE.Vector3(0, 1, 0);
+  for (const [name, pose] of Object.entries(CROWD_POSES)) {
+    const members = [];
+    figures.forEach((f, i) => { if (f.pose === name) members.push(i); });
+    if (!members.length) continue;
+    const raised = members.filter((i) => hashUnit(`arm${i}`) < LIGHTSTICK_SHARE);
+    const body = new THREE.InstancedMesh(figureGeometry(name), crowdMaterial(uniforms, pose), members.length);
+    const arms = new THREE.InstancedMesh(raisedArmGeometry(pose.shoulder), crowdMaterial(uniforms, pose), Math.max(1, raised.length));
+    arms.count = raised.length;
+    const place = (mesh, index, f) => {
+      mesh.setMatrixAt(index, M.compose(V.set(f.x, f.y, f.z), Q.setFromAxisAngle(UP, f.yaw), S));
+    };
+    members.forEach((i, k) => {
+      place(body, k, figures[i]);
+      body.setColorAt(k, figures[i].shirt);
+      slots[i] = { body, index: k };
+    });
+    const stick = new THREE.Color();
+    raised.forEach((i, k) => {
+      place(arms, k, figures[i]);
+      arms.setColorAt(k, stick.setHex(CROWD_LIGHTSTICK_COLORS[k % CROWD_LIGHTSTICK_COLORS.length]));
+      slots[i].arms = arms; slots[i].armIndex = k;
+    });
+    for (const mesh of [body, arms]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.userData.baseMatrices = mesh.instanceMatrix.array.slice();
+      mesh.name = `crowd-${name}${mesh === arms ? '-arms' : ''}`;
+    }
+    arms.visible = false;
+    meshes.push(body, arms);
+    armMeshes.push(arms);
+    group.add(body, arms);
+  }
+
+  const setMatrixVisible = (mesh, index, visible) => {
+    const array = mesh.instanceMatrix.array, offset = index * 16;
+    if (visible) array.set(mesh.userData.baseMatrices.subarray(offset, offset + 16), offset);
+    else array.fill(0, offset, offset + 16);
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  const setFigureVisible = (i, visible) => {
+    const slot = slots[i];
+    setMatrixVisible(slot.body, slot.index, visible);
+    if (slot.arms) setMatrixVisible(slot.arms, slot.armIndex, visible);
+  };
+
+  let hidden = [];
+  // Clears the chosen seat (placement `index`, or -1) of its figure and,
+  // given a seat `view` ({ cameraPosition, target }), every figure blocking
+  // its sight line to the stage.
+  function setFocus(index = -1, view = null) {
+    for (const i of hidden) setFigureVisible(i, true);
+    hidden = [];
+    if (index >= 0 && seatFigure[index] >= 0) hidden.push(seatFigure[index]);
+    if (view) hidden.push(...sightlineBlockers(figures, view.cameraPosition, view.target, 0.32 * scale));
+    for (const i of hidden) setFigureVisible(i, false);
+    return hidden.slice();
+  }
+
+  // Tints the figure on placement `index` while its seat is highlighted.
+  function highlight(index, color = null) {
+    const i = index >= 0 ? seatFigure[index] : -1;
+    if (i < 0) return;
+    const { body, index: k } = slots[i];
+    body.setColorAt(k, color ?? figures[i].shirt);
+    body.instanceColor.needsUpdate = true;
+  }
+
+  let performerSpec = spec.performer;
+  if (!performerSpec && stage) {
+    const bounds = new THREE.Box3().setFromObject(stage);
+    const centre = bounds.getCenter(new THREE.Vector3());
+    performerSpec = { x: centre.x, y: bounds.max.y, z: centre.z };
+  }
+  const performer = performerSpec ? createPerformer({ scale, ...performerSpec }) : null;
+  if (performer) group.add(performer.group);
+  let deck = null;
+  if (performerSpec?.deck) {
+    const { x0, x1, z0, z1, top } = performerSpec.deck;
+    deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top, z1 - z0),
+      new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.6 }));
+    deck.position.set((x0 + x1) / 2, top / 2, (z0 + z1) / 2);
+    group.add(deck);
+  }
+
+  // Light-stick colours live in each arm mesh's instanceColor (stick k of a
+  // mesh starts as CROWD_LIGHTSTICK_COLORS[k % 4]); `showTicks` run every
+  // frame while the show is on, e.g. to repaint them for a colour theme.
+  const lightsticks = armMeshes.filter((arms) => arms.instanceColor).map((arms) => arms.instanceColor);
+  const showTicks = [];
+
+  addFrameHook(group, () => {
+    const t = performance.now() / 1000;
+    const show = !!showGroup?.visible;
+    uniforms.uTime.value = t;
+    uniforms.uSway.value += ((show ? 1 : 0) - uniforms.uSway.value) * 0.06;
+    for (const arms of armMeshes) arms.visible = show && arms.count > 0;
+    performer?.tick(t, show);
+    if (deck) deck.visible = !show;
+    if (show) for (const tick of showTicks) tick(t);
+  });
+
+  return {
+    group,
+    figures,
+    seatFigure,
+    seatedCount: figures.length - standing.length,
+    standingCount: standing.length,
+    performer: performerSpec ?? null,
+    meshes,
+    lightsticks,
+    showTicks,
+    setFocus,
+    highlight,
+  };
 }
 
 // Flat dark ground disc under the model.

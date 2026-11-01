@@ -562,6 +562,16 @@ export function hkcShowRig(layout = 'center-stage') {
   return rig;
 }
 
+// Concert crowd data: seated figures on every stand and floor seat (the
+// arena floor has no standing area on either plan) and the singer front and
+// centre of the stage, turning round the 四面台 centre stage.
+export function hkcCrowdPlan(layoutId = 'center-stage') {
+  const performer = layoutId === 'end-stage'
+    ? { x: 0, y: 1.33, z: END_STAGE_STAGE.z + END_STAGE_STAGE.d / 2 - 1.8, yaw: 0 }
+    : { x: 0, y: 1.33, z: 0, turn: true };
+  return { scale: 1, seatY: 0.34, seed: 1972, performer };
+}
+
 export const hkc = {
   id: 'hkc',
   name: 'Hong Kong Coliseum',
@@ -1107,6 +1117,9 @@ export const hkc = {
 
     const describe = (p) => ({ main: `Sec ${p.sec} · Row ${p.row} · Seat ${p.seat}`, sub: `${p.zone || SIDES[p.side].name} — ${p.tier}` });
 
-    return { placements, seats, baseColors, seatIndex, wpMeshes, stage, roofGroup, labelGroup, showGroup, describe };
+    return {
+      placements, seats, baseColors, seatIndex, wpMeshes, stage, roofGroup, labelGroup, showGroup, describe,
+      crowd: hkcCrowdPlan(layoutId),
+    };
   },
 };
