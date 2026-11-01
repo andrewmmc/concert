@@ -237,7 +237,7 @@ test('balustradeBoxes builds open picket rails along the turned run', () => {
   const zs = pickets.map((p) => p.z).sort((a, b) => a - b);
   closeTo(zs[1] - zs[0], 0.1);
   assert.equal(balustradeBoxes({ ...run, w: 0.01 }).length, 3);
-}
+});
 
 test('createTubeInstances runs each tube between its end points', () => {
   const mesh = createTubeInstances([
