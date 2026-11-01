@@ -11,6 +11,7 @@ import {
   createMovingHeads,
   createScreen,
   createTrusses,
+  createTubeInstances,
   driveShow,
   fillProfileGaps,
   hangTruss,
@@ -215,6 +216,25 @@ test('createBoxInstances sizes, places and turns each box', () => {
   const corner = new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix);
   closeTo(corner.x, -1);
   closeTo(corner.z, -1);
+});
+
+test('createTubeInstances runs each tube between its end points', () => {
+  const mesh = createTubeInstances([
+    { a: [0, 0, 0], b: [0, 2, 0], r: 0.5 },
+    { a: [1, 1, 1], b: [4, 5, 1], r: 0.2 },
+  ], new THREE.MeshBasicMaterial());
+  const matrix = new THREE.Matrix4();
+
+  assert.equal(mesh.count, 2);
+  for (const [index, a, b, r] of [[0, [0, 0, 0], [0, 2, 0], 0.5], [1, [1, 1, 1], [4, 5, 1], 0.2]]) {
+    mesh.getMatrixAt(index, matrix);
+    const start = new THREE.Vector3(0, -0.5, 0).applyMatrix4(matrix);
+    const end = new THREE.Vector3(0, 0.5, 0).applyMatrix4(matrix);
+    start.toArray().forEach((value, axis) => closeTo(value, a[axis]));
+    end.toArray().forEach((value, axis) => closeTo(value, b[axis]));
+    const rim = new THREE.Vector3(1, 0, 0).applyMatrix4(matrix).sub(new THREE.Vector3(0, 0, 0).applyMatrix4(matrix));
+    closeTo(rim.length(), r);
+  }
 });
 
 test('pickLightsticks picks a repeatable fraction of the audience', () => {

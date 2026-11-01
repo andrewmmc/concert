@@ -392,6 +392,26 @@ export function createBoxInstances(boxes, material) {
   return mesh;
 }
 
+// Instanced round tubes from { a: [x, y, z], b: [x, y, z], r } entries, e.g.
+// the chords and braces of a steel truss.
+export function createTubeInstances(tubes, material, radialSegments = 8) {
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, radialSegments, 1);
+  const mesh = new THREE.InstancedMesh(geometry, material, tubes.length);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion();
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), dir = new THREE.Vector3();
+  const scale = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  tubes.forEach((tube, i) => {
+    A.fromArray(tube.a); B.fromArray(tube.b);
+    dir.subVectors(B, A);
+    const length = dir.length();
+    Q.setFromUnitVectors(up, length ? dir.divideScalar(length) : up);
+    M.compose(A.add(B).multiplyScalar(0.5), Q, scale.set(tube.r, length, tube.r));
+    mesh.setMatrixAt(i, M);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
+}
+
 // Default venue framings are tuned for landscape canvases. On narrower
 // canvases, pull the camera back along its view direction so the same
 // horizontal extent stays in frame.

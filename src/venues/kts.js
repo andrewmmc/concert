@@ -10,9 +10,9 @@
 // white trusses.
 import * as THREE from 'three';
 import {
-  addGround, canvasTexture, ceilingFade, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
-  createSeatInstances, createTrusses, driveShow, fillProfileGaps, hangTruss, hashUnit, labelTexture, mosaicColor,
-  profileStripGeo, radialBins, terraceRings,
+  addFrameHook, addGround, canvasTexture, createBoxInstances, createLightsticks, createMovingHeads, createScreen,
+  createSeatInstances, createTrusses, createTubeInstances, driveShow, fillProfileGaps, hangTruss, hashUnit,
+  labelTexture, mosaicColor, profileStripGeo, radialBins, terraceRings,
 } from '../scene.js';
 import {
   KTS_BOWL_FRONT,
@@ -216,7 +216,41 @@ export function ktsPlacements() {
   return placements;
 }
 
-function stadiumRadius(theta, a, b, power = 3.6) {
+// The facade and fixed roof are one pearl-like shell: it rises almost
+// vertically from the podium and rolls over into a flat crown that stops at the
+// 87 m × 141 m retractable opening over the pitch. `h` runs 0 (podium) → 1
+// (opening edge) across the shell; plan x is the stadium's long north-south
+// axis with the South Stand at -x, so the panels slide east-west along ±z.
+const METRE = PLAN_SCALE / 0.28;
+export const KTS_ROOF = {
+  base: { a: 65, b: 49, power: 2.8, y: 4.5 },
+  opening: { a: 70.5 * METRE, b: 43.5 * METRE, power: 8 },
+  crownY: 60 * METRE,
+  profile: 2.6,
+  // The 20 m-deep east-west main trusses carry the panel rails and land on
+  // concrete cores hidden behind the upper stands.
+  trussX: 70.5 * METRE + 0.7,
+  trussHalfSpan: 40.5,
+  trussDepth: 20 * METRE,
+};
+
+const TRUSS_END_DEPTH = 1.6;
+
+function mix(a, b, t) {
+  return a + (b - a) * t;
+}
+
+export function ktsRoofRing(h) {
+  const { base, opening, crownY, profile } = KTS_ROOF;
+  return {
+    a: mix(base.a, opening.a, h),
+    b: mix(base.b, opening.b, h),
+    power: mix(base.power, opening.power, h * h),
+    y: base.y + (crownY - base.y) * Math.pow(1 - Math.pow(1 - h, profile), 1 / profile),
+  };
+}
+
+function ringRadius(theta, { a, b, power }) {
   const c = Math.abs(Math.cos(theta)) / a;
   const s = Math.abs(Math.sin(theta)) / b;
   return Math.pow(Math.pow(c, power) + Math.pow(s, power), -1 / power);
@@ -347,6 +381,347 @@ function addField(scene) {
   field.userData.label = 'Playing Field 球場';
   scene.add(field);
   return field;
+}
+
+function ringExtent(x, z, ring) {
+  return Math.pow(Math.abs(x) / ring.a, ring.power) + Math.pow(Math.abs(z) / ring.b, ring.power);
+}
+
+// Height of the shell's outer surface above plan point (x, z), or null outside
+// the podium footprint or inside the roof opening.
+export function ktsRoofHeight(x, z) {
+  if (ringExtent(x, z, ktsRoofRing(0)) > 1 || ringExtent(x, z, ktsRoofRing(1)) < 1) return null;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (ringExtent(x, z, ktsRoofRing(mid)) < 1) lo = mid;
+    else hi = mid;
+  }
+  return ktsRoofRing((lo + hi) / 2).y;
+}
+
+function roofFractionAt(y) {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (ktsRoofRing(mid).y < y) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+// Lofted shell between `hs` rings (or `hs(k, i)` for a ragged edge);
+// `theta0`/`theta1` trim it to a patch and `push` lifts it off the main surface.
+function shellGeometry(hs, { rows = hs.length - 1, segments = 320, theta0 = 0, theta1 = Math.PI * 2, push = 0, colors } = {}) {
+  const hAt = typeof hs === 'function' ? hs : (k) => hs[k];
+  const positions = [];
+  const colorValues = [];
+  const indices = [];
+  const color = new THREE.Color();
+  for (let k = 0; k <= rows; k++) {
+    for (let i = 0; i <= segments; i++) {
+      const h = hAt(k, i);
+      const ring = ktsRoofRing(h);
+      const theta = theta0 + (i / segments) * (theta1 - theta0);
+      const radius = ringRadius(theta, ring) + push;
+      positions.push(radius * Math.cos(theta), ring.y, radius * Math.sin(theta));
+      if (colors) colorValues.push(...colors(h, theta, color).toArray());
+    }
+  }
+  for (let k = 0; k < rows; k++) {
+    for (let i = 0; i < segments; i++) {
+      const a = k * (segments + 1) + i;
+      const b = a + segments + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (colors) geometry.setAttribute('color', new THREE.Float32BufferAttribute(colorValues, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// `count + 1` shell fractions evenly spaced along the long-axis profile curve.
+function shellRings(count) {
+  const samples = 512;
+  const lengths = [0];
+  let previous = ktsRoofRing(0);
+  for (let i = 1; i <= samples; i++) {
+    const ring = ktsRoofRing(i / samples);
+    lengths.push(lengths[i - 1] + Math.hypot(ring.a - previous.a, ring.y - previous.y));
+    previous = ring;
+  }
+  return Array.from({ length: count + 1 }, (_, k) => {
+    const target = (lengths[samples] * k) / count;
+    let j = 1;
+    while (j < samples && lengths[j] < target) j++;
+    const span = lengths[j] - lengths[j - 1];
+    return (j - 1 + (span ? (target - lengths[j - 1]) / span : 0)) / samples;
+  });
+}
+
+// Shell opacity for a camera position: solid from inside the bowl and from
+// the overview distance, thinning as an outside camera closes in so the
+// seats under the fixed roof stay readable.
+export function ktsRoofOpacity({ x, y, z }) {
+  const roof = ktsRoofHeight(x, z);
+  const inOpening = roof === null && ringExtent(x, z, ktsRoofRing(1)) < 1;
+  if ((roof !== null && y < roof) || (inOpening && y < KTS_ROOF.crownY)) return 1;
+  const distance = Math.hypot(x, y, z);
+  return mix(0.22, 1, Math.min(1, Math.max(0, (distance - 62) / 34)));
+}
+
+// Pearlescent cladding: deep violet-blue at the podium, lilac across the
+// shoulder and silver-white on the crown, like the coated aluminium panels.
+const PEARL = [new THREE.Color('#4744c4'), new THREE.Color('#9b8ee8'), new THREE.Color('#e8e6f4')];
+
+function pearlColor(h, theta, target) {
+  const t = Math.min(1, Math.pow(h, 0.6) * 1.15 + 0.05 * Math.sin(theta * 5));
+  return t < 0.5
+    ? target.copy(PEARL[0]).lerp(PEARL[1], t * 2)
+    : target.copy(PEARL[1]).lerp(PEARL[2], (t - 0.5) * 2);
+}
+
+// Triangular panel lattice: alternate rows are offset half a panel so every
+// row of the facade reads as a band of triangles.
+function panelLattice(rows, columns) {
+  const points = [];
+  const hs = shellRings(rows);
+  const vertex = (k, i) => {
+    const ring = ktsRoofRing(hs[k]);
+    const theta = ((i + (k % 2) / 2) / columns) * Math.PI * 2;
+    const radius = ringRadius(theta, ring) + 0.06;
+    return new THREE.Vector3(radius * Math.cos(theta), ring.y + 0.04, radius * Math.sin(theta));
+  };
+  for (let k = 0; k <= rows; k++) {
+    for (let i = 0; i < columns; i++) {
+      points.push(vertex(k, i), vertex(k, (i + 1) % columns));
+      if (k === rows) continue;
+      const shift = k % 2 ? 1 : -1;
+      points.push(vertex(k, i), vertex(k + 1, i));
+      points.push(vertex(k, i), vertex(k + 1, (i + shift + columns) % columns));
+    }
+  }
+  return new THREE.BufferGeometry().setFromPoints(points);
+}
+
+const underShell = (x, z) => (ktsRoofHeight(x, z) ?? KTS_ROOF.crownY) - 0.7;
+
+// Top and bottom chord heights of an east-west main truss at z: the bottom
+// chord runs level 20 m below the crown and only sweeps up to the top chord
+// over the last stretch to the cores, clear of the back rows.
+export function ktsMainTrussChords(z) {
+  const { trussX, trussHalfSpan, trussDepth, crownY } = KTS_ROOF;
+  const top = underShell(trussX, z);
+  const edge = Math.min(1, Math.max(0, (Math.abs(z) / trussHalfSpan - 0.8) / 0.2));
+  const sweep = edge * edge * (3 - 2 * edge);
+  return { top, bottom: mix(crownY - 0.7 - trussDepth, top - TRUSS_END_DEPTH, sweep) };
+}
+
+// North-south trusses along the long edges of the opening, deepest mid-span.
+function edgeTrussChords(x, z, t) {
+  const top = underShell(x, z);
+  return { top, bottom: top - 3.2 - 2.2 * Math.sin(Math.PI * t) };
+}
+
+// One planar truss of round tubes: a heavy bottom chord, twin top chords
+// tucked under the cladding and V-bracing between them.
+function trussTubes(start, end, panels, chordsAt, halfWidth, chord = 0.42) {
+  const tubes = [];
+  const along = [end[0] - start[0], end[1] - start[1]];
+  const length = Math.hypot(...along);
+  const side = [-along[1] / length * halfWidth, along[0] / length * halfWidth];
+  const node = (i) => {
+    const t = i / panels;
+    const x = mix(start[0], end[0], t);
+    const z = mix(start[1], end[1], t);
+    return { x, z, ...chordsAt(x, z, t) };
+  };
+  for (let i = 0; i < panels; i++) {
+    const p = node(i);
+    const q = node(i + 1);
+    tubes.push({ a: [p.x, p.bottom, p.z], b: [q.x, q.bottom, q.z], r: chord });
+    for (const s of [-1, 1]) {
+      const pt = [p.x + side[0] * s, p.top, p.z + side[1] * s];
+      const qt = [q.x + side[0] * s, q.top, q.z + side[1] * s];
+      tubes.push({ a: pt, b: qt, r: chord * 0.6 });
+      tubes.push({ a: [p.x, p.bottom, p.z], b: pt, r: chord * 0.45 });
+      tubes.push({ a: [p.x, p.bottom, p.z], b: qt, r: chord * 0.38 });
+    }
+  }
+  return tubes;
+}
+
+function addRoof(scene) {
+  const { base, opening, trussX, trussHalfSpan } = KTS_ROOF;
+  const group = new THREE.Group();
+
+  const shellMaterial = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    emissive: 0x1d1848,
+    metalness: 0.12,
+    roughness: 0.38,
+    iridescence: 1,
+    iridescenceIOR: 1.5,
+    iridescenceThicknessRange: [200, 600],
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.2,
+    transparent: true,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  const shell = new THREE.Mesh(shellGeometry(shellRings(64), { colors: pearlColor }), shellMaterial);
+  shell.name = 'roof-shell';
+  group.add(shell);
+
+  // Dark acoustic soffit seen from the stands.
+  const soffitMaterial = new THREE.MeshStandardMaterial({
+    color: 0x3a3f4a, roughness: 0.95, side: THREE.BackSide, transparent: true,
+  });
+  group.add(new THREE.Mesh(shell.geometry, soffitMaterial));
+
+  const latticeMaterial = new THREE.LineBasicMaterial({ color: 0xf2eeff, transparent: true });
+  group.add(new THREE.LineSegments(panelLattice(26, 180), latticeMaterial));
+  const fades = [
+    [shellMaterial, 1],
+    [soffitMaterial, 1],
+    [latticeMaterial, 0.14],
+  ];
+  shell.onBeforeRender = (_renderer, _scene, camera) => {
+    const opacity = ktsRoofOpacity(camera.position);
+    for (const [material, full] of fades) material.opacity = full * opacity;
+    for (const [material] of fades) material.depthWrite = opacity > 0.98;
+  };
+
+  // 30 m glazed wall behind the South Stand, with the saw-tooth edge where
+  // the triangular panels give way to glass.
+  const glassLow = roofFractionAt(base.y + 26 * METRE);
+  const glassHigh = roofFractionAt(base.y + 30 * METRE);
+  const glassMaterial = new THREE.MeshStandardMaterial({
+    color: 0x4a7f97, emissive: 0x10283a, metalness: 0.55, roughness: 0.12, transparent: true,
+  });
+  fades.push([glassMaterial, 0.92]);
+  group.add(new THREE.Mesh(
+    shellGeometry((k, i) => (k < 6 ? (k / 6) * glassLow : i % 2 ? glassHigh : glassLow), {
+      rows: 6, segments: 24, theta0: Math.PI - 0.3, theta1: Math.PI + 0.3, push: 0.25,
+    }),
+    glassMaterial,
+  ));
+
+  // Glazed podium colonnade the shell sits on.
+  const podiumPositions = [];
+  const podiumIndex = [];
+  const podiumSegments = 240;
+  for (let i = 0; i <= podiumSegments; i++) {
+    const theta = (i / podiumSegments) * Math.PI * 2;
+    const radius = ringRadius(theta, ktsRoofRing(0)) - 0.4;
+    podiumPositions.push(radius * Math.cos(theta), 0, radius * Math.sin(theta));
+    podiumPositions.push(radius * Math.cos(theta), base.y, radius * Math.sin(theta));
+    if (i < podiumSegments) podiumIndex.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const podiumGeometry = new THREE.BufferGeometry();
+  podiumGeometry.setAttribute('position', new THREE.Float32BufferAttribute(podiumPositions, 3));
+  podiumGeometry.setIndex(podiumIndex);
+  podiumGeometry.computeVertexNormals();
+  group.add(new THREE.Mesh(podiumGeometry, new THREE.MeshStandardMaterial({
+    color: 0x141b27, emissive: 0x111a2a, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide,
+  })));
+
+  // Main trusses: the east-west pair at the north and south ends of the
+  // opening, the north-south pair along its long edges.
+  const steel = new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.45, metalness: 0.2 });
+  const tubes = [];
+  for (const sx of [-1, 1]) {
+    tubes.push(...trussTubes(
+      [sx * trussX, -trussHalfSpan], [sx * trussX, trussHalfSpan], 26,
+      (_x, z) => ktsMainTrussChords(z),
+      0.9,
+    ));
+  }
+  for (const sz of [-1, 1]) {
+    const z = sz * (opening.b + 0.7);
+    tubes.push(...trussTubes(
+      [-trussX, z], [trussX, z], 16,
+      (x, _z, t) => edgeTrussChords(x, z, t),
+      0.7,
+      0.32,
+    ));
+  }
+  group.add(createTubeInstances(tubes, steel));
+
+  // Floodlight rows slung under the bottom chords.
+  const lamps = [];
+  for (let z = -trussHalfSpan * 0.8; z <= trussHalfSpan * 0.8; z += 1.6) {
+    for (const sx of [-1, 1]) {
+      lamps.push({ x: sx * trussX, y: ktsMainTrussChords(z).bottom - 0.55, z, w: 0.5, h: 0.22, d: 0.5 });
+    }
+  }
+  for (let x = -trussX + 1.6; x < trussX - 1; x += 1.6) {
+    for (const sz of [-1, 1]) {
+      const z = sz * (opening.b + 0.7);
+      const y = edgeTrussChords(x, z, (x + trussX) / (2 * trussX)).bottom - 0.5;
+      lamps.push({ x, y, z, w: 0.5, h: 0.22, d: 0.5 });
+    }
+  }
+  group.add(createBoxInstances(lamps, new THREE.MeshBasicMaterial({ color: 0xfff4dc })));
+
+  // Rails on top of the east-west trusses, and the two panels parked open
+  // over the east and west stands.
+  const panelWidth = opening.b + 0.5;
+  const railY = (z) => {
+    const local = Math.abs(z) <= opening.b + 0.7 ? KTS_ROOF.crownY : ktsRoofHeight(0, z) ?? base.y;
+    return local + 0.9;
+  };
+  const railMaterial = new THREE.MeshStandardMaterial({ color: 0xc4c8d4, roughness: 0.4, metalness: 0.5 });
+  const rails = [];
+  const railEnd = opening.b + 0.2 + panelWidth + 0.6;
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i <= 30; i++) {
+      const z0 = mix(-railEnd, railEnd, i / 30);
+      const x = sx * trussX;
+      if (i < 30) {
+        const z1 = mix(-railEnd, railEnd, (i + 1) / 30);
+        rails.push({ a: [x, railY(z0) - 0.35, z0], b: [x, railY(z1) - 0.35, z1], r: 0.35 });
+      }
+      const shellY = ktsRoofHeight(x, z0);
+      if (i % 2 === 0 && shellY !== null && railY(z0) - shellY > 0.8) {
+        rails.push({ a: [x, shellY, z0], b: [x, railY(z0) - 0.35, z0], r: 0.22 });
+      }
+    }
+  }
+  group.add(createTubeInstances(rails, railMaterial, 6));
+
+  const panelMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xd8d4ee, emissive: 0x1d1848, metalness: 0.15, roughness: 0.35,
+    iridescence: 0.7, iridescenceIOR: 1.45, transparent: true,
+  });
+  const seamMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true });
+  fades.push([panelMaterial, 1], [seamMaterial, 0.22]);
+  const panelLength = 2 * trussX + 1.4;
+  const seams = [];
+  for (let x = -panelLength / 2 + 2.4; x < panelLength / 2; x += 2.4) {
+    seams.push(new THREE.Vector3(x, 0.36, -panelWidth / 2), new THREE.Vector3(x, 0.36, panelWidth / 2));
+  }
+  const seamGeometry = new THREE.BufferGeometry().setFromPoints(seams);
+  for (const sz of [-1, 1]) {
+    const inner = sz * (opening.b + 0.2);
+    const outer = sz * (opening.b + 0.2 + panelWidth);
+    const yIn = railY(inner) + 0.25;
+    const yOut = railY(outer) + 0.25;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(panelLength, 0.7, panelWidth), panelMaterial);
+    panel.position.set(0, (yIn + yOut) / 2, (inner + outer) / 2);
+    panel.rotation.x = sz * Math.atan2(yIn - yOut, panelWidth);
+    panel.add(new THREE.LineSegments(seamGeometry, seamMaterial));
+    group.add(panel);
+  }
+
+  scene.add(group);
+  return group;
 }
 
 function planBox(scene, material, [left, top, right, bottom], y, height) {
@@ -571,68 +946,7 @@ export const kts = {
       scene.add(board);
     }
 
-    /* roof: the fixed roof over the stands (dark underside, white rafters
-       and floodlights round its inner edge) and the closed retractable roof
-       on white trusses over the pitch; it fades out for overhead views */
-    const roofGroup = new THREE.Group();
-    {
-      const { opening, retractableY, roofEdgeY } = shell;
-      const fadeMats = [];
-      const fading = (material) => { material.transparent = true; fadeMats.push(material); return material; };
-      const sectorAngle = (b) => (b / bins) * Math.PI * 2;
-      const openingR = Array.from({ length: bins }, (_, b) => stadiumRadius(sectorAngle(b), opening.a, opening.b));
-      const outerR = profile.upperBack.map((r, b) => (Number.isFinite(r) ? r : profile.lowerBack[b]));
-
-      const fixedMat = fading(new THREE.MeshStandardMaterial({ color: 0x33363c, roughness: 0.9, side: THREE.DoubleSide }));
-      const fixed = new THREE.Mesh(profileStripGeo([{ r: outerR, y: roofEdgeY }, { r: openingR, y: opening.y }]), fixedMat);
-
-      const white = [];
-      for (let b = 0; b < bins; b += 6) {
-        const t = sectorAngle(b);
-        white.push(new THREE.Vector3(outerR[b] * Math.cos(t), roofEdgeY - 0.2, outerR[b] * Math.sin(t)),
-          new THREE.Vector3(openingR[b] * Math.cos(t), opening.y - 0.2, openingR[b] * Math.sin(t)));
-      }
-      const chordY = [opening.y - 0.6, retractableY - 0.15];
-      const chords = [];
-      for (const z of [-opening.b, -opening.b / 3, opening.b / 3, opening.b]) {
-        for (const y of chordY) chords.push({ x: 0, y, z, w: opening.a * 2 + 4, h: 0.35, d: 0.35 });
-        for (let x = -opening.a - 2, k = 0; x < opening.a + 2; x += 4, k++) {
-          const [ya, yb] = k % 2 ? chordY : [chordY[1], chordY[0]];
-          white.push(new THREE.Vector3(x, ya, z), new THREE.Vector3(x + 4, yb, z));
-        }
-      }
-      for (let x = -opening.a + 4; x < opening.a; x += 8) {
-        chords.push({ x, y: chordY[0], z: 0, w: 0.3, h: 0.3, d: opening.b * 2 });
-      }
-      const whiteMat = fading(new THREE.MeshStandardMaterial({ color: 0xf2f3f5, roughness: 0.4, metalness: 0.3 }));
-      const chordMesh = createBoxInstances(chords, whiteMat);
-      const webMat = fading(new THREE.LineBasicMaterial({ color: 0xe8eaee }));
-      const webLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(white), webMat);
-
-      const panelMat = fading(new THREE.MeshStandardMaterial({ color: 0xc5c8cc, roughness: 0.85, side: THREE.DoubleSide }));
-      const panels = new THREE.Mesh(new THREE.PlaneGeometry(opening.a * 2 + 4, opening.b * 2 + 4), panelMat);
-      panels.rotation.x = Math.PI / 2;
-      panels.position.y = retractableY;
-
-      const lamps = [];
-      for (let b = 0; b < bins; b += 2) {
-        const t = sectorAngle(b), r = openingR[b] + 1.2;
-        lamps.push({ x: r * Math.cos(t), y: opening.y - 0.35, z: r * Math.sin(t), yaw: -t, w: 0.35, h: 0.2, d: 0.35 });
-      }
-      const lampMat = fading(new THREE.MeshBasicMaterial({ color: 0xfaf8f0 }));
-      const lampMesh = createBoxInstances(lamps, lampMat);
-
-      const fadeObjects = [chordMesh, webLines, lampMesh];
-      panels.frustumCulled = false;
-      panels.onBeforeRender = (_renderer, _scene, camera) => {
-        const k = ceilingFade(camera.position.y, opening.y, retractableY + 8);
-        for (const m of fadeMats) m.opacity = k;
-        panelMat.depthWrite = fixedMat.depthWrite = k > 0.98;
-        for (const o of fadeObjects) o.visible = k > 0.02;
-      };
-      roofGroup.add(fixed, panels, chordMesh, webLines, lampMesh);
-    }
-    scene.add(roofGroup);
+    const roofGroup = addRoof(scene);
 
     const houseLight = new THREE.HemisphereLight(0xf4f2ee, 0x26302a, 0.6);
     scene.add(houseLight);
