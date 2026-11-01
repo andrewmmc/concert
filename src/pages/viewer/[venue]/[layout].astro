@@ -1,28 +1,23 @@
 ---
 import Viewer from '../../../components/Viewer.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { ENGLISH, TRADITIONAL_CHINESE, getVenueText, translate } from '../../../lib/i18n.js';
+import { viewerRoutes, viewerSeo } from '../../../lib/seo.js';
 import { venues } from '../../../venues/index.js';
 
 export function getStaticPaths() {
-  return venues.flatMap((venue) => venue.layouts
-    .filter((layout) => !('comingSoon' in layout && layout.comingSoon))
-    .map((layout) => ({
-      params: { venue: venue.id, layout: layout.id },
-      props: { venue, layout },
-    })));
+  return viewerRoutes(venues).map(({ venue, layout }) => ({
+    params: { venue: venue.id, layout: layout.id },
+    props: { venue, layout },
+  }));
 }
 
 const { venue, layout } = Astro.props;
-const text = getVenueText(ENGLISH, venue, layout);
-const chineseText = getVenueText(TRADITIONAL_CHINESE, venue, layout);
 ---
 
 <BaseLayout
   venueId={venue.id}
   layoutId={layout.id}
-  title={`${text.name} — ${translate(ENGLISH, 'siteName')}`}
-  titleZh={`${chineseText.name} — ${translate(TRADITIONAL_CHINESE, 'siteName')}`}
+  seo={viewerSeo(venue, layout)}
 >
   <Viewer venue={venue} layout={layout} />
 </BaseLayout>
