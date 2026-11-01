@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { getVenueText, TRADITIONAL_CHINESE } from '../src/lib/i18n.js';
+import { ENGLISH, getVenueText, TRADITIONAL_CHINESE, translate } from '../src/lib/i18n.js';
 import {
   APPLE_TOUCH_ICON,
   DEFAULT_OG_IMAGE,
@@ -89,6 +89,20 @@ test('Open Graph images exist at 1200×630 for the home page and every venue', a
     assert.ok(paths.includes(page.image.path));
     assert.ok(page.image.alt);
   }
+});
+
+test('home and site-wide metadata cover Hong Kong and Macau venues', () => {
+  const home = homeSeo(venues);
+  assert.equal(home.title, `${translate(ENGLISH, 'siteName')} — Interactive 3D Seating Plans for Hong Kong & Macau Concert Venues`);
+  assert.match(home.description, /^Interactive 3D seating plans for \d+ Hong Kong and Macau concert venues and \d+ layouts\./);
+  assert.match(home.titleZh, /— 香港及澳門演唱會場館互動 3D 座位表$/);
+  assert.match(home.descriptionZh, /^香港及澳門演唱會場地互動 3D 座位表/);
+  assert.match(home.image.alt, /interactive 3D seating plans for Hong Kong and Macau concert venues$/);
+  assert.match(webManifest().description, /Hong Kong and Macau concert venues\.$/);
+
+  const site = home.jsonLd['@graph'].find((node) => node['@type'] === 'WebSite');
+  assert.equal(site.description, translate(ENGLISH, 'siteDescription'));
+  assert.match(site.description, /Hong Kong and Macau/);
 });
 
 test('JSON-LD places the Macau venues in Macau', () => {

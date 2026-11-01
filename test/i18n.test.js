@@ -43,6 +43,13 @@ test('returns localized interface and venue copy', () => {
   assert.equal(copy.sides[0], '紅閘 40 段');
 });
 
+test('home hero and site description name both Hong Kong and Macau', () => {
+  assert.equal(translate(ENGLISH, 'homeKicker'), 'Hong Kong & Macau concert venues');
+  assert.equal(translate(TRADITIONAL_CHINESE, 'homeKicker'), '港澳演唱會場館');
+  assert.equal(translate(ENGLISH, 'siteDescription'), 'Interactive 3D seating plans with stage and seating-area views for Hong Kong and Macau concert venues.');
+  assert.equal(translate(TRADITIONAL_CHINESE, 'siteDescription'), '香港及澳門演唱會場地互動 3D 座位表，提供個別座位的舞台及周邊視角。');
+});
+
 test('localizes seat references while preserving their identifiers', () => {
   const venue = getVenue('kta');
   const placement = { sec: 'A', row: 'C', seat: 12, tier: 'Arena Floor' };

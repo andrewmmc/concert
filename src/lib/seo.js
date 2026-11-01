@@ -93,17 +93,17 @@ function imageMeta(path, alt) {
 
 export function homeSeo(venues) {
   const routes = viewerRoutes(venues);
-  const title = `${translate(ENGLISH, 'siteName')} — Interactive 3D Seating Plans for Hong Kong Concert Venues`;
-  const description = `Interactive 3D seating plans for ${venues.length} Hong Kong concert venues and ${routes.length} layouts. Search any section, row and seat and preview the stage view before you buy.`;
+  const title = `${translate(ENGLISH, 'siteName')} — Interactive 3D Seating Plans for Hong Kong & Macau Concert Venues`;
+  const description = `Interactive 3D seating plans for ${venues.length} Hong Kong and Macau concert venues and ${routes.length} layouts. Search any section, row and seat and preview the stage view before you buy.`;
   const canonical = absoluteUrl('/');
 
   return {
     title,
-    titleZh: `${TITLE_SUFFIX_ZH} — 香港演唱會場館互動 3D 座位表`,
+    titleZh: `${TITLE_SUFFIX_ZH} — 香港及澳門演唱會場館互動 3D 座位表`,
     description,
     descriptionZh: translate(TRADITIONAL_CHINESE, 'siteDescription'),
     canonical,
-    image: imageMeta(DEFAULT_OG_IMAGE, `${translate(ENGLISH, 'siteName')}: interactive 3D seating plans for Hong Kong concert venues`),
+    image: imageMeta(DEFAULT_OG_IMAGE, `${translate(ENGLISH, 'siteName')}: interactive 3D seating plans for Hong Kong and Macau concert venues`),
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': [
