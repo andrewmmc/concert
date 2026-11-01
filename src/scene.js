@@ -267,6 +267,20 @@ export function createScreen(w, h, faceMaterial, backMaterial) {
   return screen;
 }
 
+// Four w × h LED screens facing outward round a hollow square, centred on
+// the origin, as hung over a centre stage.
+export function createScreenCube(w, h, faceMaterial, backMaterial) {
+  const cube = new THREE.Group();
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2;
+    const screen = createScreen(w, h, faceMaterial, backMaterial);
+    screen.position.set(Math.sin(a) * w / 2, 0, Math.cos(a) * w / 2);
+    screen.rotation.y = a;
+    cube.add(screen);
+  }
+  return cube;
+}
+
 // While `showGroup` is visible, runs every tick(seconds) each frame;
 // `setHouse(showOn)` runs every frame so house lights can dim for the show.
 export function driveShow(scene, showGroup, ticks, setHouse = () => {}) {
