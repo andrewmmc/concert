@@ -64,5 +64,21 @@ const layoutTotal = venues.reduce((total, venue) => total + venue.layouts.filter
         })}
       </ul>
     </section>
+    <footer class="home-footer">
+      <p lang="zh-Hant">本應用程式僅供學術及教育用途，不作任何保證。本應用程式與任何場地無任何關聯、認可或聯繫。所有數據來自第三方數據提供者。不保證資訊的準確性、完整性或及時性。本應用程式不應用於規劃或任何官方用途。開發者不對因使用本應用程式而引致的任何損失或損害承擔責任。</p>
+      <p><a href="https://mmc.dev/">mmc.dev</a></p>
+    </footer>
   </div>
 </BaseLayout>
+
+<style>
+  .home-footer {
+    margin-top: 32px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .home-footer p + p { margin-top: 8px; }
+  .home-footer a { color: inherit; text-underline-offset: 3px; }
+</style>
