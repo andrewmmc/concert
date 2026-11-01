@@ -9,35 +9,117 @@
 //  · Galaxy Macau venue guidelines — accessible / wheelchair seating is on
 //    Level 1 only, reached by the lift at Door B.
 //    https://www.galaxymacau.com/ticketing-and-venue-venue-guidelines/
-//  · Official end-stage seat map, Baekhyun "Lonsdaleite" Macau, 29 Jun 2024
-//    (Galaxy Ticketing PDF): Level 1 103–113, Level 2 204–216, Level 3
-//    303–315, standing floor, wheelchair bays at 103/113 and 106/110.
-//    https://img.galaxymacau.com/2024-06/Baekhyun%20Seatmap%20(2).pdf
-//  · i-dle "Syncopation" Macau 2026 (Galaxy Ticketing) — sells a CAT 4
-//    "視線受阻區" (restricted view) category on end-stage plans.
+//  · Official seat maps (sections, restricted-view zones, wheelchair bays
+//    and the notches vomitories cut into sections; no row or seat numbers):
+//    GALAXY_ARENA_OFFICIAL_PLANS below.
 //  · twconcertview.com Galaxy Arena 3D seat-view simulator (fan-built,
 //    calibrated with venue drawings and fan photos, "not 100% accurate"):
-//    section list, row letters and per-row seat ranges below.
+//    the per-row seat ranges below.
 //    https://twconcertview.com/3d/galaxy-arena-macau
-//  · Fan seat-view posts used to cross-check rows: 112 row W, 113 row V
-//    ("second-to-last row"), 114 row T ("blocked view, half the main screen
-//    hidden"), 108 rows N/P, 216 row K, 214 row C, 310 row F, 313 row J,
-//    315 row H (twconcertview.com venue page; Douban / 16fan concert guides).
+//  · Fan seat-view posts that name a section, row and seat:
+//    GALAXY_ARENA_FAN_SEATS below.
 //
-// Rows skip I and O. Level 1 runs E–W: rows A–D are not in any concert plan
-// found and are taken to be retractable rows pulled back for concerts. Level 2
-// runs A–K and Level 3 A–M. Seat numbers rise anticlockwise seen from above
-// (left to right for a fan facing the arena floor from the far end).
+// Seat-number verification (November 2026). No per-seat official source
+// could be read:
+//  · Galaxy Ticketing (galaxyticketing.com, the Maizuo platform) sells most
+//    Galaxy Arena shows without seat choice ("seat assigned automatically by
+//    the system 7 days prior"), and its event API refuses non-browser and
+//    cloud clients (anti-bot "deny"), so no seat-selection JSON is
+//    available. Cotai Ticketing sells the Sands venues, not Galaxy Arena.
+//    Damai and Cityline seat selection needs a logged-in account on a live
+//    sale.
+//  · Every official per-show map found (Baekhyun 2024, Wu Bai 2026,
+//    LE SSERAFIM 2026) shows sections only.
+// So every seat range below is ESTIMATED from the fan model; 20 sections are
+// cross-checked by at least one fan-posted seat, and all of those seats
+// exist in the ranges. Level 1 rows A–D appear on no plan and in no fan post
+// (every Level 1 post is row J or later), so Level 1 still starts at row E.
+//
+// Rows skip I and O. Level 2 runs A–K and Level 3 A–M. Seat numbers rise
+// anticlockwise seen from above (left to right for a fan facing the arena
+// floor from the far end).
 //
 // Each entry is [section, [from°, to°], rows]: the polar angle span of the
 // section about the lower-bowl centre (0° = far end, ±180° = stage end,
 // negative = west / audience-left of an end stage) and "E1-9 F1-10 …" row
 // ranges, with commas where a vomitory or camera platform breaks the row.
-// ESTIMATED: per-row seat ranges come from the fan-built model above and are
-// not an official seat-by-seat drawing; gaps and odd row ends may differ.
-// One correction: the model leaves seats 4–13 out of row K in 204 and 216,
-// but a fan seat-view post from 216 row K seat 6 shows the row runs through,
-// so row K of both is kept whole (1–16).
+// The Level 3 notches in 303/305/308/310/313/315 and the Level 2 notches in
+// 204/206/214/216 match the official maps; the 209/211 rows F–K gaps do not
+// show on any official map. One correction: the model leaves seats 4–13 out
+// of row K in 204 and 216, but a fan seat-view post from 216 row K seat 6
+// shows the row runs through, so row K of both is kept whole (1–16).
+//
+// GALAXY_ARENA_SECTION_SOURCES records how each section was checked:
+//   'fan-posts' — at least one named fan seat exists in the modelled range
+//   'official-plan' — the section appears on an official map; seats estimated
+//   'estimated' — fan model only (typically closed on end-stage plans)
+
+function range(first, last) {
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
+
+// Official per-show seat maps and the bowl sections each one sells.
+export const GALAXY_ARENA_OFFICIAL_PLANS = [
+  {
+    id: 'baekhyun-2024',
+    title: 'BAEKHYUN Asia Tour "Lonsdaleite" in Macau, 29 Jun 2024 (end stage, standing floor)',
+    url: 'https://img.galaxymacau.com/2024-06/Baekhyun%20Seatmap%20(2).pdf',
+    sections: [...range(103, 113), ...range(204, 216), ...range(303, 315)],
+    wheelchair: [103, 106, 110, 113],
+  },
+  {
+    id: 'wubai-2026',
+    title: 'Wu Bai & China Blue Rock Star 2 in Macau, 6–7 Jun 2026 (end stage, all seated, Cityline)',
+    url: 'https://shows.cityline.com/images/2026/202602251721965.jpg',
+    sections: [...range(102, 114), ...range(203, 217), ...range(302, 316)],
+    restricted: [102, 114, 302, 316],
+    wheelchair: [103, 106, 110, 113],
+  },
+  {
+    id: 'le-sserafim-2026',
+    title: '2026 LE SSERAFIM TOUR "PUREFLOW" in Macau, 7–8 Nov 2026 (end stage, Galaxy Ticketing)',
+    url: 'https://g-assets.maitix.com/160/b68d7169-8025-417d-b382-c1f97071cdc8.jpg',
+    sections: [...range(102, 114), ...range(203, 217), ...range(302, 316)],
+    restricted: [302, 316],
+    wheelchair: [106, 110],
+  },
+];
+
+// Seats named in fan seat-view posts: [section, row, seat, show]. Sources:
+// twconcertview.com/venue/galaxy-arena-macau (photo posts) and Douban
+// groups 296760984, 472803301, 473237841. Posts that give a numeric row
+// ("103 / 306 row 2", "205 / 209 row 16") are left out: they do not match the
+// lettered rows of any plan and may be typing slips.
+export const GALAXY_ARENA_FAN_SEATS = [
+  [107, 'N', 10, 'G.E.M. I Am Gloria'],
+  [108, 'N', 10, 'G.E.M. I Am Gloria'],
+  [108, 'P', 1, 'ZEROBASEONE Timeless World 2024'],
+  [111, 'Q', 6, 'aespa SYNK: aeXIS LINE 2025'],
+  [112, 'J', 15, 'Douban 473237841'],
+  [112, 'U', 12, 'DAY6 The DECADE'],
+  [112, 'U', 19, 'NCT 127 Neo City: The Momentum'],
+  [112, 'W', 13, '(G)I-DLE iDOL'],
+  [113, 'Q', 23, 'DAY6 The DECADE'],
+  [113, 'V', 5, 'DAY6 The DECADE ("second-to-last row")'],
+  [114, 'T', 19, 'SUPER SHOW 10 ("half the main screen hidden")'],
+  [203, 'F', 25, 'twconcertview photo'],
+  [204, 'A', null, '16fan post (seat number not given)'],
+  [205, 'A', null, 'Douban 473237841 (seat number not given)'],
+  [208, 'C', null, 'ZEROBASEONE (seat number not given)'],
+  [210, 'C', 19, 'ENHYPEN Blood Saga'],
+  [213, 'K', 4, 'i-dle Syncopation 2026'],
+  [214, 'C', 8, 'ZEROBASEONE Timeless World 2024'],
+  [215, 'D', 12, 'i-dle world tour 2026'],
+  [216, 'C', null, 'Douban 472803301 (seat number not given)'],
+  [216, 'K', 6, 'ATEEZ'],
+  [217, 'A', null, 'Douban 473237841 (seat number not given)'],
+  [217, 'B', 12, 'DAY6 The DECADE'],
+  [305, 'B', 14, 'RIIZE RIIZING LOUD'],
+  [305, 'E', 6, 'i-dle ("glass balustrade blocks the view")'],
+  [310, 'F', 21, 'ZEROBASEONE Timeless World 2024'],
+  [313, 'J', 16, 'ENHYPEN Blood Saga'],
+  [315, 'H', 14, 'NCT 127 Neo City: The Momentum'],
+];
 
 export const GALAXY_ARENA_SECTION_DATA = [
   ['101', [-150.0, -141.2], 'M1-9 N1-10 P1-11 Q2-12 R2-13 S2-13 T2-14 U2-14 V1-14'],
@@ -92,3 +174,14 @@ export const GALAXY_ARENA_SECTION_DATA = [
   ['316', [93.4, 112.9], 'A1-24 B1-25 C1-25 D1-26 E1-26 F1-26 G1-27 H1-27 J1-27 K1-27'],
   ['317', [112.9, 127.1], 'A1-16 B1-16 C1-4 D1-4 E1-5 F1-4 G1-2'],
 ];
+
+const FAN_SECTIONS = new Set(GALAXY_ARENA_FAN_SEATS.map(([sec]) => String(sec)));
+const OFFICIAL_SECTIONS = new Set(GALAXY_ARENA_OFFICIAL_PLANS.flatMap((plan) => plan.sections.map(String)));
+
+// Per-section source for seat numbers. Official maps never print a seat.
+export const GALAXY_ARENA_SECTION_SOURCES = Object.fromEntries(
+  GALAXY_ARENA_SECTION_DATA.map(([id]) => [
+    id,
+    FAN_SECTIONS.has(id) ? 'fan-posts' : OFFICIAL_SECTIONS.has(id) ? 'official-plan' : 'estimated',
+  ]),
+);
