@@ -29,6 +29,7 @@ import {
   galaxyArenaTotals,
   polarAngle,
 } from '../src/venues/galaxy-arena.js';
+import { GALAXY_ARENA_FAN_SEATS, GALAXY_ARENA_OFFICIAL_PLANS, GALAXY_ARENA_SECTION_SOURCES } from '../src/venues/galaxy-arena-seat-data.js';
 import { getVenue, resolveLayout } from '../src/venues/index.js';
 
 const range = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => first + i);
@@ -129,7 +130,7 @@ test('wheelchair positions sit on Level 1 only, in the four bays of the official
   for (const layout of galaxyArena.layouts) {
     const placements = galaxyArenaPlacements(layout.id);
     const accessible = placements.filter((p) => p.accessible);
-    assert.equal(accessible.length, 20, layout.id);
+    assert.equal(accessible.length, 16, layout.id);
     for (const p of accessible) {
       assert.equal(p.level, 1);
       assert.equal(p.row, 'WC');
@@ -141,17 +142,19 @@ test('wheelchair positions sit on Level 1 only, in the four bays of the official
   }
   assert.equal(galaxyArenaIsWheelchairSeat(103, 'WC', 4), true);
   assert.equal(galaxyArenaIsWheelchairSeat(103, 'WC', 5), false);
-  assert.equal(galaxyArenaIsWheelchairSeat(106, 'WC', 6), true);
+  assert.equal(galaxyArenaIsWheelchairSeat(106, 'WC', 4), true);
+  assert.equal(galaxyArenaIsWheelchairSeat(106, 'WC', 5), false);
   assert.equal(galaxyArenaIsWheelchairSeat(104, 'WC', 1), false);
   assert.equal(galaxyArenaIsWheelchairSeat(103, 'V', 1), false);
 });
 
-test('end stage closes the sections beside the stage and sells the stage-end sides as restricted view', () => {
+test('end stage sells the sections of the official 2026 plans, with the stage-end sides as restricted view', () => {
   const open = galaxyArenaOpenSections('end-stage').map((s) => s.id);
-  for (const closed of [101, 115, 201, 219, 301, 317]) assert.equal(open.includes(closed), false, `${closed} closed`);
-  assert.equal(open.length, 45);
+  for (const closed of [101, 115, 201, 202, 218, 219, 301, 317]) assert.equal(open.includes(closed), false, `${closed} closed`);
+  assert.equal(open.length, 43);
   assert.equal(galaxyArenaOpenSections('center-stage').length, 51);
-  for (const id of [102, 114, 202, 218, 302, 316]) assert.equal(galaxyArenaIsRestrictedView('end-stage', id), true);
+  for (const id of [102, 114, 302, 316]) assert.equal(galaxyArenaIsRestrictedView('end-stage', id), true);
+  assert.equal(galaxyArenaIsRestrictedView('end-stage', 202), false);
   assert.equal(galaxyArenaIsRestrictedView('end-stage', 103), false);
   assert.equal(galaxyArenaIsRestrictedView('center-stage', 102), false);
   const placements = galaxyArenaPlacements('end-stage');
@@ -184,14 +187,14 @@ test('floor blocks number row 1 nearest the stage and seat 1 on the audience lef
 test('modelled totals against the published Galaxy Macau capacities', () => {
   assert.deepEqual(GALAXY_ARENA_CAPACITY, { boxing: 16000, 'center-stage': 15000, 'end-stage': 12500, sports: 12600 });
   const end = galaxyArenaTotals('end-stage');
-  assert.deepEqual(end, { seats: 12367, bowl: 9457, floor: 2910, wheelchair: 20, published: 12500 });
-  assert.ok(Math.abs(end.seats + end.wheelchair - end.published) / end.published < 0.02, 'end stage within 2%');
+  assert.deepEqual(end, { seats: 12113, bowl: 9203, floor: 2910, wheelchair: 16, published: 12500 });
+  assert.ok(Math.abs(end.seats + end.wheelchair - end.published) / end.published < 0.04, 'end stage within 4%');
   // Centre stage stays short of 15,000: retractable Level 1 rows A–D and any
   // denser promoter floor grid are not documented, so they are not modelled.
   const centre = galaxyArenaTotals('center-stage');
-  assert.deepEqual(centre, { seats: 13327, bowl: 9893, floor: 3434, wheelchair: 20, published: 15000 });
+  assert.deepEqual(centre, { seats: 13327, bowl: 9893, floor: 3434, wheelchair: 16, published: 15000 });
   assert.ok(centre.seats / centre.published > 0.85 && centre.seats < centre.published);
-  assert.equal(galaxyArena.layouts[0].dims, '12,367 modelled seats · 20 wheelchair positions · published 12,500');
+  assert.equal(galaxyArena.layouts[0].dims, '12,113 modelled seats · 16 wheelchair positions · published 12,500');
 });
 
 test('show rig and sight lines: screens, PA hangs and the FOH desk for each layout', () => {
@@ -222,8 +225,8 @@ test('show rig and sight lines: screens, PA hangs and the FOH desk for each layo
     for (const seat of p) counts[assessSeat(seat, c).level]++;
     return counts;
   };
-  assert.deepEqual(tally('end-stage'), { clear: 11045, partial: 10, restricted: 1332 });
-  assert.deepEqual(tally('center-stage'), { clear: 11952, partial: 1383, restricted: 12 });
+  assert.deepEqual(tally('end-stage'), { clear: 11041, partial: 10, restricted: 1078 });
+  assert.deepEqual(tally('center-stage'), { clear: 11949, partial: 1382, restricted: 12 });
 });
 
 test('crowd plan puts the singer at the end-stage front or turning on the centre stage', () => {
@@ -253,4 +256,50 @@ test('the venue picker card shows the Macau region tag', async () => {
   const page = await readFile(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
   assert.match(page, /'region' in venue \? venue\.region : null/);
   assert.match(page, /data-en=\{region\.name\} data-zh-hk=\{region\.zh\}/);
+});
+
+test('every seat named in a fan seat-view post exists, in 20 cross-checked sections', () => {
+  for (const [sec, row, seat] of GALAXY_ARENA_FAN_SEATS) {
+    if (seat === null) assert.ok(galaxyArenaRowLabels(sec).includes(row), `${sec} row ${row}`);
+    else assert.equal(galaxyArenaSeatExists(sec, row, seat), true, `${sec}-${row}-${seat}`);
+  }
+  assert.deepEqual([...new Set(GALAXY_ARENA_FAN_SEATS.map(([sec]) => sec))],
+    [107, 108, 111, 112, 113, 114, 203, 204, 205, 208, 210, 213, 214, 215, 216, 217, 305, 310, 313, 315]);
+  // Pinned rows around the fan-posted seats.
+  assert.deepEqual(galaxyArenaSeatNumbers(112, 'J'), range(1, 23));
+  assert.deepEqual(galaxyArenaSeatNumbers(113, 'Q'), range(1, 28));
+  assert.deepEqual(galaxyArenaSeatNumbers(203, 'F'), range(1, 25));
+  assert.deepEqual(galaxyArenaSeatNumbers(213, 'K'), range(1, 18));
+  assert.deepEqual(galaxyArenaSeatNumbers(215, 'D'), range(1, 16));
+  assert.deepEqual(galaxyArenaSeatNumbers(305, 'E'), [...range(1, 6), ...range(15, 20)]);
+  assert.deepEqual(galaxyArenaSeatNumbers(310, 'F'), [...range(1, 9), ...range(18, 26)]);
+  assert.deepEqual(galaxyArenaSeatNumbers(313, 'J'), range(1, 20));
+  assert.deepEqual(galaxyArenaSeatNumbers(315, 'H'), range(1, 16));
+  // No plan or post shows Level 1 rows A–D.
+  for (const id of range(101, 115)) assert.equal(galaxyArenaRowLabels(id).some((row) => 'ABCD'.includes(row)), false, `${id}`);
+});
+
+test('end-stage sections, restricted views and wheelchair bays follow the official seat maps', () => {
+  const [baekhyun, wubai, leSserafim] = GALAXY_ARENA_OFFICIAL_PLANS;
+  const open = galaxyArenaOpenSections('end-stage').map((s) => s.id);
+  assert.deepEqual(open, wubai.sections);
+  assert.deepEqual(open, leSserafim.sections);
+  assert.ok(baekhyun.sections.every((id) => open.includes(id)));
+  assert.deepEqual(galaxyArenaLayout('end-stage').restricted, wubai.restricted);
+  assert.deepEqual(GALAXY_ARENA_WHEELCHAIR_BAYS.map((bay) => bay.sec), wubai.wheelchair);
+  // Bays sit at the outer corners: beside 104/112 for 103/113, beside 105/111 for 106/110.
+  const placements = galaxyArenaPlacements('end-stage');
+  const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  assert.ok(near(find(placements, 106, 'WC', 1), find(placements, 105, 'R', 1)) < near(find(placements, 106, 'WC', 1), find(placements, 107, 'Q', 18)));
+  assert.ok(near(find(placements, 110, 'WC', 4), find(placements, 111, 'W', 17)) < near(find(placements, 110, 'WC', 4), find(placements, 109, 'Q', 1)));
+});
+
+test('seatPlan marks the whole venue as estimated with English and Chinese notes', () => {
+  assert.equal(galaxyArena.seatPlan.status, 'estimated');
+  assert.match(galaxyArena.seatPlan.note, /fan-built seat model/);
+  assert.match(galaxyArena.seatPlan.noteZh, /估算/);
+  assert.equal(galaxyArena.seatPlan.sections, undefined);
+  assert.equal(GALAXY_ARENA_SECTION_SOURCES['112'], 'fan-posts');
+  assert.equal(GALAXY_ARENA_SECTION_SOURCES['103'], 'official-plan');
+  assert.equal(GALAXY_ARENA_SECTION_SOURCES['101'], 'estimated');
 });

@@ -76,23 +76,25 @@ export const GALAXY_ARENA_SECTIONS = GALAXY_ARENA_SECTION_DATA.map(parseSection)
 const SECTION_BY_ID = new Map(GALAXY_ARENA_SECTIONS.map((section) => [section.id, section]));
 
 // Wheelchair bays on Level 1 (the official guidelines put all accessible
-// seating there; the Baekhyun end-stage map shows grey bays at the back
-// corners of 103/113, where rows U–W are five seats shorter than row T, and
-// at the front of 106/110, whose seats start at row M). ESTIMATED: the bay
-// row, the number of positions and their spacing.
+// seating there). The Baekhyun 2024, Wu Bai 2026 and LE SSERAFIM 2026
+// official maps draw the bays at the outer corners of 103/113 beside 104/112,
+// where rows U–W are five seats shorter than row T, and of 106/110 beside
+// 105/111, where rows U–W lose their end seats. ESTIMATED: the bay row, the
+// number of positions and their spacing.
 export const GALAXY_ARENA_WHEELCHAIR_ROW = 'WC';
 export const GALAXY_ARENA_WHEELCHAIR_BAYS = [
   { sec: 103, at: 'end', row: 'V', count: 4 },
-  { sec: 106, at: 'middle', row: 'L', count: 6 },
-  { sec: 110, at: 'middle', row: 'L', count: 6 },
+  { sec: 106, at: 'start', row: 'U', count: 4 },
+  { sec: 110, at: 'end', row: 'U', count: 4 },
   { sec: 113, at: 'start', row: 'V', count: 4 },
 ];
 const BAY_SPACING = 1;
 const WHEELCHAIR_BY_SEC = new Map(GALAXY_ARENA_WHEELCHAIR_BAYS.map((bay) => [bay.sec, bay]));
 
-// Layouts. End stage follows the official Baekhyun map (stage at the north
-// wall, 101/115, 201/219 and 301/317 beside and behind it closed) with the
-// stage-end side sections sold as restricted view, as on the i-dle 2026 plan.
+// Layouts. End stage follows the official all-seated Wu Bai 2026 and
+// LE SSERAFIM 2026 maps: stage at the north wall; 101/115, 201/202/218/219
+// and 301/317 beside and behind it not sold; 102/114 and 302/316 sold as
+// restricted view.
 // Centre stage opens the whole bowl round a four-sided stage.
 const FLOOR_COLUMNS = [[-19.2, -7.7], [-6, 6], [7.7, 19.2]];
 const column = (i, id, z, face) => ({ id, x: FLOOR_COLUMNS[i], z, face });
@@ -102,8 +104,8 @@ export const GALAXY_ARENA_LAYOUTS = [
     id: 'end-stage',
     label: 'End Stage',
     zh: '正面舞台',
-    closed: [101, 115, 201, 219, 301, 317],
-    restricted: [102, 114, 202, 218, 302, 316],
+    closed: [101, 115, 201, 202, 218, 219, 301, 317],
+    restricted: [102, 114, 302, 316],
     stage: { x: 0, z: -34, w: 26, d: 10, top: 1.8 },
     foh: { x: 0, z: 17.6, w: 6, d: 4 },
     floor: [
@@ -633,6 +635,13 @@ export const galaxyArena = {
   name: 'Galaxy Arena',
   zh: '銀河綜藝館',
   region: { name: 'Macau', zh: '澳門', country: 'MO' },
+  // No official or ticketing source lists Galaxy Arena seat numbers, so
+  // every section stays estimated; see galaxy-arena-seat-data.js.
+  seatPlan: {
+    status: 'estimated',
+    note: 'Seat numbers are estimated from a fan-built seat model; no official or ticketing seat-by-seat map is public. Sections, restricted views and wheelchair bays follow official 2024–2026 seat maps, and 20 sections are cross-checked against fan seat posts.',
+    noteZh: '座位號碼按網民製作的座位模型估算，官方及票務平台均未公開逐座座位圖。區域、視線受阻區及輪椅席位按 2024 至 2026 年官方座位圖編排，其中 20 個區域已與網民實地座位分享核對。',
+  },
   subtitle: 'Galaxy Macau · end-stage and centre-stage concert plans',
   dims: `Level 1 ${sectionList(1)} · Level 2 ${sectionList(2)} · Level 3 ${sectionList(3)} · ${galaxyArenaBowlSeatTotal().toLocaleString('en-US')} fixed seats`,
   planUrl: 'https://www.galaxymacau.com/mice/gicc/concerts/arena/',
