@@ -221,6 +221,13 @@ const zhVenueText = {
     roofLabel: '8 及 10 號展館上蓋結構',
     sides: ['8 號展館地面座位', '10 號展館梯級座位'],
   },
+  hkcec: {
+    name: '香港會議展覽中心',
+    subtitle: '灣仔 5BC 展覽廳（前稱 3 號展覽廳）· 正面舞台連伸展台及 B 台',
+    dims: '5BC 展覽廳 · 78 米 × 104 米 · 淨高 10.5 米',
+    roofLabel: '展覽廳弧形天花',
+    sides: ['場地 S2–S19 區（藍色座椅）', '場地 S21–S49 區（紅色座椅）', 'S101–S109 區看台（黃色）', 'S201–S209 區看台（綠色）'],
+  },
   'galaxy-arena': {
     name: '銀河綜藝館',
     subtitle: '澳門銀河 · 正面舞台及中央舞台演唱會座位表',
@@ -269,6 +276,10 @@ const zhLayoutText = {
   'galaxy-arena:center-stage': { name: '中央舞台' },
   'studio-city:end-stage': { name: '正面舞台' },
   'studio-city:runway': { name: '正面舞台連伸展台' },
+  'hkcec:end-stage': {
+    name: '5BC 展覽廳 · 正面舞台',
+    dims: '場地 S2–S49 區 · 看台 S101–S109 及 S201–S209 區',
+  },
 };
 
 const zhKnownText = {
@@ -289,6 +300,9 @@ const zhKnownText = {
   'Restricted view': '視線受阻區',
   'Hall 8 floor': '8 號展館地面座位',
   'Hall 10 riser': '10 號展館梯級座位',
+  'Hall floor': '展覽廳場地座位',
+  'Lower retractable stand': '下層伸縮看台',
+  'Upper retractable stand': '上層伸縮看台',
   'Seating': '座位區',
   'Upper Bowl': '上層看台',
   'VIP Box': '貴賓席',

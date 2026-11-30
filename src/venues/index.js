@@ -28,12 +28,13 @@ import { aweHalls } from './awe-halls.js';
 import { cotaiArena } from './cotai-arena.js';
 import { galaxyArena } from './galaxy-arena.js';
 import { hkc } from './hkc.js';
+import { hkcec } from './hkcec.js';
 import { kta } from './kta.js';
 import { kts } from './kts.js';
 import { qes } from './qes.js';
 import { studioCity } from './studio-city.js';
 
-export const venues = [hkc, qes, kta, kts, awe, aweHalls, galaxyArena, cotaiArena, studioCity];
+export const venues = [hkc, qes, kta, kts, awe, aweHalls, hkcec, galaxyArena, cotaiArena, studioCity];
 export const defaultVenue = hkc;
 
 export function getVenue(id) {
