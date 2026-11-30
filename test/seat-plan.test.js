@@ -133,6 +133,14 @@ test('Studio City Event Center is estimated: seats per row are not published', (
   assert.match(venue.seatPlan.note, /Seats per row are estimated/);
 });
 
+test('Macao Forum is estimated: no public concert map numbers its sections', () => {
+  const venue = getVenue('macao-forum');
+  assert.equal(getVenueSeatPlan(venue).status, 'estimated');
+  assert.equal(getSeatPlan(venue, resolveLayout(venue, 'end-stage')).status, 'estimated');
+  assert.match(venue.seatPlan.note, /^Estimated:/);
+  assert.match(venue.seatPlan.noteZh, /^估算：/);
+});
+
 test('badges and seat warnings use the bilingual copy', () => {
   assert.deepEqual(seatPlanBadgeKeys('verified'), null);
   assert.equal(seatPlanBadgeKeys('estimated').label, 'seatPlanEstimated');
