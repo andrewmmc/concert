@@ -36,6 +36,8 @@ const EXPECTED = {
   'qes/central-court': [2618, 0],
   'kta/end-stage': [7574, 0],
   'kts/stadium': [44616, 5894],
+  'hks/end-stage': [40810, 0],
+  'hks/stadium': [37263, 0],
   'awe/end-stage': [9306, 0],
   'awe-halls/th8400': [7847, 0],
   'awe-halls/th5600': [5256, 0],
