@@ -38,6 +38,7 @@ const SHORT_FORMS = {
   kts: { code: 'KTS' },
   awe: { code: 'AWE', caption: 'Hall 1' },
   'awe-halls': { code: 'AWE', caption: 'Halls 6 · 8 · 10' },
+  hkcec: { code: 'CEC', caption: 'Hall 5BC' },
   'galaxy-arena': { code: 'GA', caption: 'Galaxy Macau' },
   'cotai-arena': { code: 'CA', caption: 'The Venetian Macao' },
   'studio-city': { code: 'SCEC', caption: 'Studio City Macau' },

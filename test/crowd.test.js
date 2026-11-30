@@ -39,6 +39,7 @@ const EXPECTED = {
   'awe/end-stage': [9306, 0],
   'awe-halls/th8400': [7847, 0],
   'awe-halls/th5600': [5256, 0],
+  'hkcec/end-stage': [7196, 0],
   'galaxy-arena/end-stage': [11364, 0],
   'galaxy-arena/center-stage': [12492, 0],
   'cotai-arena/end-stage': [10998, 0],

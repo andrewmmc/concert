@@ -83,6 +83,7 @@ test('Hong Kong venues publish the audited seatPlan statuses', () => {
     kts: 'verified',
     awe: 'partial',
     'awe-halls': 'estimated',
+    hkcec: 'estimated',
     qes: 'partial',
   };
 
