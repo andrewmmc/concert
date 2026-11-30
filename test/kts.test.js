@@ -501,6 +501,6 @@ test('switches the sky, sun, floodlights and concourse between day and night', (
   assert.equal(typeof setRoofOpen, 'function');
 });
 
-test('offers the day and night switch on Kai Tak Stadium only', () => {
-  assert.deepEqual(venues.filter((venue) => venue.dayNight).map((venue) => venue.id), ['kts']);
+test('offers the day and night switch on the open-air stadiums only', () => {
+  assert.deepEqual(venues.filter((venue) => venue.dayNight).map((venue) => venue.id), ['kts', 'hks']);
 });
