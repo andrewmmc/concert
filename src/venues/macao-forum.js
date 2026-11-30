@@ -312,8 +312,8 @@ function roomsTexture() {
 
 function wallTexture() {
   const tex = canvasTexture(256, 256, (x, w, h) => {
-    x.fillStyle = '#b8b5ad'; x.fillRect(0, 0, w, h);
-    x.fillStyle = 'rgba(70,68,62,0.35)';
+    x.fillStyle = '#5f5d58'; x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(30,29,27,0.45)';
     for (let i = 0; i < 4; i++) x.fillRect(i * 64, 0, 3, h);
     x.fillStyle = 'rgba(40,40,40,0.45)'; x.fillRect(0, 0, w, 28);
   });
@@ -434,7 +434,7 @@ export const macaoForum = {
   roofLabel: 'Roof space frame and lamps',
   showEffects: true,
   sightlines: macaoForumSightlines,
-  defaultCamera: { position: [40, 38, -52], target: [0, 2, 3] },
+  defaultCamera: { position: [36, 48, -46], target: [0, 1, 4] },
   defaultLayout: 'end-stage',
   layouts: MACAO_FORUM_LAYOUTS.map((layout) => ({
     id: layout.id,
