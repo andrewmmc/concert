@@ -19,7 +19,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
     "astro": "^7.3.5",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "three": "^0.187.0"
