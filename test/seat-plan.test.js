@@ -125,6 +125,13 @@ test('Galaxy Arena and Cotai Arena stay estimated after their own seatPlan notes
   assert.equal(getVenueSeatPlan({ id: 'unknown' }).status, 'estimated');
 });
 
+test('Studio City Event Center is estimated: seats per row are not published', () => {
+  const venue = getVenue('studio-city');
+  assert.equal(getVenueSeatPlan(venue).status, 'estimated');
+  assert.equal(getSeatPlan(venue, resolveLayout(venue, 'runway')).status, 'estimated');
+  assert.match(venue.seatPlan.note, /Seats per row are estimated/);
+});
+
 test('badges and seat warnings use the bilingual copy', () => {
   assert.deepEqual(seatPlanBadgeKeys('verified'), null);
   assert.equal(seatPlanBadgeKeys('estimated').label, 'seatPlanEstimated');

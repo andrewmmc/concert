@@ -31,8 +31,9 @@ import { hkc } from './hkc.js';
 import { kta } from './kta.js';
 import { kts } from './kts.js';
 import { qes } from './qes.js';
+import { studioCity } from './studio-city.js';
 
-export const venues = [hkc, qes, kta, kts, awe, aweHalls, galaxyArena, cotaiArena];
+export const venues = [hkc, qes, kta, kts, awe, aweHalls, galaxyArena, cotaiArena, studioCity];
 export const defaultVenue = hkc;
 
 export function getVenue(id) {

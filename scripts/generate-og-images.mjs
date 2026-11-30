@@ -40,6 +40,7 @@ const SHORT_FORMS = {
   'awe-halls': { code: 'AWE', caption: 'Halls 6 · 8 · 10' },
   'galaxy-arena': { code: 'GA', caption: 'Galaxy Macau' },
   'cotai-arena': { code: 'CA', caption: 'The Venetian Macao' },
+  'studio-city': { code: 'SCEC', caption: 'Studio City Macau' },
 };
 
 const shortForm = (venue) => SHORT_FORMS[venue.id] || { code: venue.id.toUpperCase() };
@@ -57,7 +58,7 @@ function seatColors(venue) {
 
 function venueBadge({ code, caption }, colors) {
   return `<div class="badge">
-    <div class="code">${escapeHtml(code)}</div>
+    <div class="code"${code.length > 3 ? ' style="font-size:148px"' : ''}>${escapeHtml(code)}</div>
     ${caption ? `<div class="caption">${escapeHtml(caption)}</div>` : ''}
     <div class="swatches">${colors.map((color) => `<i style="background:${color}"></i>`).join('')}</div>
   </div>`;
