@@ -42,6 +42,7 @@ const SHORT_FORMS = {
   'galaxy-arena': { code: 'GA', caption: 'Galaxy Macau' },
   'cotai-arena': { code: 'CA', caption: 'The Venetian Macao' },
   'studio-city': { code: 'SCEC', caption: 'Studio City Macau' },
+  'macao-forum': { code: 'MF', caption: 'Macao Forum · ZAPE' },
 };
 
 const shortForm = (venue) => SHORT_FORMS[venue.id] || { code: venue.id.toUpperCase() };

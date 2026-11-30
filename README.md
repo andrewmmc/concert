@@ -35,6 +35,7 @@ earlier concert portal (guides, listings and venue pages) lives on the
 | | TH5600 End Stage (Halls 8 & 10) | `/viewer/awe-halls/th5600/` |
 | **Studio City Event Center** 新濠影滙綜藝館 (Macau) | End Stage 正面舞台 | `/viewer/studio-city/end-stage/` |
 | | End Stage + Runway 正面舞台連伸展台 | `/viewer/studio-city/runway/` |
+| **Macao Forum** 澳門綜藝館 (Macau) | End Stage 正面舞台 (estimated) | `/viewer/macao-forum/end-stage/` |
 
 The Kai Tak Stadium model places every seat at the centre printed on the
 project source drawing, with the drawing's own row letters and seat numbers.
@@ -179,3 +180,11 @@ Venues are data modules under `src/venues/`:
   [Hussey Seating photos](https://www.husseyseating.com/project/studio-city/).
   Sections, rows, restricted views and Club Seats follow the maps; most seats
   per row are estimated (see `src/venues/studio-city-data.js`).
+- Macao Forum (Forum I) — the Culture and Sports Bureau
+  [venue record](https://sport.dscd.gov.mo/api/cms/venue/detail?id=45)
+  (4,055 seats, 45 m × 25 m performance area, 12 m clear height) and hall photo,
+  the [2007 Asian Indoor Games venue sheet](https://www.changguan.cn/news_view_3473.html)
+  (3,831 fixed seats) and Cultural Affairs Bureau concert listings priced by stands
+  and floor stalls ([1996](https://www.icm.gov.mo/cn/events/detail/857)). No
+  public concert map numbers the sections, so sections 101–120, rows, seats and
+  floor blocks F1–F6 are estimated (see `src/venues/macao-forum-data.js`).

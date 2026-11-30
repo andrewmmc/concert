@@ -33,8 +33,9 @@ import { kta } from './kta.js';
 import { kts } from './kts.js';
 import { qes } from './qes.js';
 import { studioCity } from './studio-city.js';
+import { macaoForum } from './macao-forum.js';
 
-export const venues = [hkc, qes, kta, kts, awe, aweHalls, hkcec, galaxyArena, cotaiArena, studioCity];
+export const venues = [hkc, qes, kta, kts, awe, aweHalls, hkcec, galaxyArena, cotaiArena, studioCity, macaoForum];
 export const defaultVenue = hkc;
 
 export function getVenue(id) {

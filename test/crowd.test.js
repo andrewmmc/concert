@@ -46,6 +46,7 @@ const EXPECTED = {
   'cotai-arena/centre-stage': [11321, 0],
   'studio-city/end-stage': [4065, 0],
   'studio-city/runway': [3596, 0],
+  'macao-forum/end-stage': [3740, 0],
 };
 
 let built;

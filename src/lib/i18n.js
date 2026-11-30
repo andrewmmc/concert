@@ -249,6 +249,13 @@ const zhVenueText = {
     roofLabel: '天花鋼架及走道',
     sides: ['深紅座椅', '306–309 區貴賓席', '場地紅色座椅', '貴賓包廂'],
   },
+  'macao-forum': {
+    name: '澳門綜藝館',
+    subtitle: '綜藝一館 · 新口岸 · 正面舞台演唱會座位表（估算）',
+    dims: '看台 101–120 區 · 45 米 × 25 米表演區 · 官方 4,055 個座位',
+    roofLabel: '天花網架及燈陣',
+    sides: ['黃色看台座椅', '綠色前排及角位座椅', '場地 F1–F6 區座椅', '控制室及貴賓室'],
+  },
 };
 
 const zhLayoutText = {
@@ -276,6 +283,10 @@ const zhLayoutText = {
   'galaxy-arena:center-stage': { name: '中央舞台' },
   'studio-city:end-stage': { name: '正面舞台' },
   'studio-city:runway': { name: '正面舞台連伸展台' },
+  'macao-forum:end-stage': {
+    name: '正面舞台',
+    dims: '看台 102–116 區 · 場地 F1–F6 區 · 官方 4,055 個座位',
+  },
   'hkcec:end-stage': {
     name: '5BC 展覽廳 · 正面舞台',
     dims: '場地 S2–S49 區 · 看台 S101–S109 及 S201–S209 區',
@@ -310,6 +321,7 @@ const zhKnownText = {
   'Club Seats': '貴賓席',
   'Telescopic seats': '伸縮座椅',
   'Fixed seats': '固定座位',
+  'Stand': '看台',
   'North Stand 北看台': '北看台',
   'East Stand 東看台': '東看台',
   'South Stand 南看台': '南看台',
