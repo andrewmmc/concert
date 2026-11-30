@@ -235,6 +235,13 @@ const zhVenueText = {
     roofLabel: '天花鋼架及吊掛系統',
     sides: ['深藍色座椅', '貴賓席座椅', '場地座椅', '輪椅席位', 'LED 環形燈帶'],
   },
+  'studio-city': {
+    name: '新濠影滙綜藝館',
+    subtitle: '新濠影滙 · 正面舞台及伸展台演唱會座位表',
+    dims: '一層 102–113 及 205–210 區 · 306–309 區貴賓席 · 16 間貴賓包廂 · 最多 5,000 人',
+    roofLabel: '天花鋼架及走道',
+    sides: ['深紅座椅', '306–309 區貴賓席', '場地紅色座椅', '貴賓包廂'],
+  },
 };
 
 const zhLayoutText = {
@@ -260,6 +267,8 @@ const zhLayoutText = {
   },
   'galaxy-arena:end-stage': { name: '正面舞台' },
   'galaxy-arena:center-stage': { name: '中央舞台' },
+  'studio-city:end-stage': { name: '正面舞台' },
+  'studio-city:runway': { name: '正面舞台連伸展台' },
 };
 
 const zhKnownText = {
@@ -284,6 +293,7 @@ const zhKnownText = {
   'Upper Bowl': '上層看台',
   'VIP Box': '貴賓席',
   'VIP seats': '貴賓席座位',
+  'Club Seats': '貴賓席',
   'Telescopic seats': '伸縮座椅',
   'Fixed seats': '固定座位',
   'North Stand 北看台': '北看台',

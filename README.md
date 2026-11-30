@@ -33,6 +33,8 @@ earlier concert portal (guides, listings and venue pages) lives on the
 | **AsiaWorld Expo (Hall 1 Arena)** 亞洲國際博覽館 | AWA-ES-22297-23 Rev4 End Stage | `/viewer/awe/end-stage/` |
 | **AsiaWorld Expo (Halls 6, 8 & 10)** 亞洲國際博覽館 | TH8400 End Stage | `/viewer/awe-halls/th8400/` |
 | | TH5600 End Stage (Halls 8 & 10) | `/viewer/awe-halls/th5600/` |
+| **Studio City Event Center** 新濠影滙綜藝館 (Macau) | End Stage 正面舞台 | `/viewer/studio-city/end-stage/` |
+| | End Stage + Runway 正面舞台連伸展台 | `/viewer/studio-city/runway/` |
 
 The Kai Tak Stadium model places every seat at the centre printed on the
 project source drawing, with the drawing's own row letters and seat numbers.
@@ -170,3 +172,10 @@ Venues are data modules under `src/venues/`:
   The older Draft 02 drawing remains in the archive but is not used by the model.
 - AsiaWorld Expo VIVA TH8400 and TH5600 end-stage plans — project source drawings in
   `misc/awe_halls/`.
+- Studio City Event Center — official 2026 concert seat maps (SUHO and
+  WE LOVE LIVE end stage, CNBLUE runway), the
+  [Studio City venue page](https://www.studiocity-macau.com/en/attractions/studio-city-event-center),
+  a [fan seat guide](https://ghost816.pixnet.net/blog/posts/12148038256) and
+  [Hussey Seating photos](https://www.husseyseating.com/project/studio-city/).
+  Sections, rows, restricted views and Club Seats follow the maps; most seats
+  per row are estimated (see `src/venues/studio-city-data.js`).

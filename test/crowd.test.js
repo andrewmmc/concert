@@ -43,6 +43,8 @@ const EXPECTED = {
   'galaxy-arena/center-stage': [12492, 0],
   'cotai-arena/end-stage': [10998, 0],
   'cotai-arena/centre-stage': [11321, 0],
+  'studio-city/end-stage': [4065, 0],
+  'studio-city/runway': [3596, 0],
 };
 
 let built;
