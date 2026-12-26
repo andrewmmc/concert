@@ -36,6 +36,7 @@ const SHORT_FORMS = {
   qes: { code: 'QES' },
   kta: { code: 'KTA' },
   kts: { code: 'KTS' },
+  hks: { code: 'HKS', caption: 'So Kon Po' },
   awe: { code: 'AWE', caption: 'Hall 1' },
   'awe-halls': { code: 'AWE', caption: 'Halls 6 · 8 · 10' },
   hkcec: { code: 'CEC', caption: 'Hall 5BC' },

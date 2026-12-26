@@ -29,13 +29,14 @@ import { cotaiArena } from './cotai-arena.js';
 import { galaxyArena } from './galaxy-arena.js';
 import { hkc } from './hkc.js';
 import { hkcec } from './hkcec.js';
+import { hks } from './hks.js';
 import { kta } from './kta.js';
 import { kts } from './kts.js';
 import { qes } from './qes.js';
 import { studioCity } from './studio-city.js';
 import { macaoForum } from './macao-forum.js';
 
-export const venues = [hkc, qes, kta, kts, awe, aweHalls, hkcec, galaxyArena, cotaiArena, studioCity, macaoForum];
+export const venues = [hkc, qes, kta, kts, hks, awe, aweHalls, hkcec, galaxyArena, cotaiArena, studioCity, macaoForum];
 export const defaultVenue = hkc;
 
 export function getVenue(id) {

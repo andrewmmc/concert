@@ -30,6 +30,8 @@ earlier concert portal (guides, listings and venue pages) lives on the
 | **Queen Elizabeth Stadium** 伊利沙伯體育館 | Five arena layouts | `/viewer/qes/end-stage/` |
 | **Kai Tak Arena** 啟德體藝館 | End Stage 正面舞台 | `/viewer/kta/end-stage/` |
 | **Kai Tak Stadium** 啟德主場館 | Fixed stadium seating plan | `/viewer/kts/stadium/` |
+| **Hong Kong Stadium** 香港大球場 | End Stage 正面舞台 (pitch floor blocks) | `/viewer/hks/end-stage/` |
+| | Stadium 大球場 (fixed seats) | `/viewer/hks/stadium/` |
 | **AsiaWorld Expo (Hall 1 Arena)** 亞洲國際博覽館 | AWA-ES-22297-23 Rev4 End Stage | `/viewer/awe/end-stage/` |
 | **AsiaWorld Expo (Halls 6, 8 & 10)** 亞洲國際博覽館 | TH8400 End Stage | `/viewer/awe-halls/th8400/` |
 | | TH5600 End Stage (Halls 8 & 10) | `/viewer/awe-halls/th5600/` |
@@ -49,6 +51,18 @@ start, giving 501–539, and each block matches gate L5-01 to L5-39. Wheelchair
 and companion positions are searchable as row WX. Every section reconciles
 with its gate table, for 47,459 bowl seats, 512 companion positions, and 512
 wheelchair positions; loge boxes, VS suites and media desks are excluded.
+
+The Hong Kong Stadium model traces the LCSD seating layout: every printed
+seat cell was detected and grouped under the nearest section number, giving
+39,635 seats against LCSD's 39,916 (Main Level 101–139, Suite Level 201–232,
+Upper Level 301–334). The main bowl keeps the plan's own positions at 22 px
+per metre; the plan draws the East and West Suite and Upper levels beside the
+main level, so those rows are moved back over the main stands. Row and seat
+numbers are estimated (rows count from the front of each stand, seats from the
+right-hand end facing the pitch) and the 200 wheelchair spaces are not placed.
+No ticketing seat map for a concert here was found, so the end-stage
+layout — a stage in front of the closed North Stand and 5,940 seats in fifteen
+pitch blocks A1–C5 — is estimated, and the whole plan is marked estimated.
 
 The Kai Tak Arena end-stage plan reconstructs the two project source drawings
 in `misc/kta/`: a globally numbered lower bowl and upper west stand (Blocks
@@ -168,6 +182,13 @@ Venues are data modules under `src/venues/`:
 - Kai Tak Stadium seating plan — project source drawing in
   `misc/kts/stadium_seating_plan.pdf`.
 - Kai Tak Arena seating plans — project source drawings in `misc/kta/`.
+- Hong Kong Stadium —
+  [LCSD seating layout](https://www.lcsd.gov.hk/en/stadium/hks/common/images/HKS_seating_layout.jpg),
+  [LCSD stadium facilities](https://www.lcsd.gov.hk/en/stadium/hks/facilities.html)
+  (capacity by level, pitch area, video screen and scoreboard sizes) and LCSD
+  advertising photos for the roof, seats and South Stand boards. Seat
+  positions are traced; row and seat numbers and the concert floor are
+  estimated (see `src/venues/hks-seat-data.js`).
 - AsiaWorld Expo Hall 1 MIRROR Solo Concert 2023 AWA-ES-22297-23 Rev4 —
   user-supplied source drawing, `misc/awe_hall1/AWA-ES-22297-23-Rev4.pdf`.
   The older Draft 02 drawing remains in the archive but is not used by the model.
